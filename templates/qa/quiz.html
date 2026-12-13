@@ -1,8 +1,8 @@
 {% extends "base.html" %}
-{% block title %}{{ quiz.title }} — Manual QA{% endblock %}
+{% block title %}{{ quiz.title }} — {{ track_title }}{% endblock %}
 {% block content %}
 <div class="crumbs">
-  <a href="{{ url_for('qa_index') }}">Manual QA</a> / {{ topic.title }} · тест {{ position }} из {{ total }}
+  <a href="{{ track_url }}">{{ track_title }}</a> / {{ topic.title }} · тест {{ position }} из {{ total }}
 </div>
 
 <div class="quiz-layout">
@@ -28,7 +28,7 @@
   <section class="quiz-card" id="quiz" data-slug="{{ quiz.slug }}" aria-live="polite"></section>
 
   <nav class="pager">
-    <a href="{{ url_for('qa_index') }}">← Все тесты трека</a>
+    <a href="{{ track_url }}">← Все тесты трека</a>
     {% if next %}<a href="{{ url_for('qa_quiz', slug=next.slug) }}">{{ next.title }} →</a>{% endif %}
   </nav>
 </div>

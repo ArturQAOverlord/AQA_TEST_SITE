@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block title %}Тренажёр локаторов — AQA Lab{% endblock %}
+{% block content %}
+<div class="crumbs"><a href="{{ url_for('index') }}#tracks">Треки</a> / Тренажёр локаторов</div>
+<div class="mission-meta">
+  <span class="kind-badge">🎯 Тренажёр локаторов</span>
+  <span class="muted" id="ll-progress" aria-live="polite"></span>
+</div>
+<h1>Тренажёр локаторов</h1>
+<p class="lead">CSS-селекторы и XPath на фрагментах страниц: от тега и класса до строки таблицы по тексту
+  в соседней ячейке. Найденные элементы подсвечиваются, пока пишешь выражение.</p>
+<div class="note">
+  Ответ засчитывается, если выражение находит <b>ровно</b> нужные элементы: ни одного лишнего и ни одного пропущенного.
+  Подойдёт любое корректное выражение, не только эталонное. XPath — версии 1.0, как в браузерах; без указанного
+  контекста точка (<code>.</code>) — это <code>body</code>. Прогресс хранится в этом браузере.
+</div>
+
+<div class="sql-layout ll-layout">
+  <section class="sql-main ll-main">
+    <article class="sql-task" id="ll-task" aria-live="polite"></article>
+
+    <div class="ll-editor">
+      <div class="ll-modes" role="radiogroup" aria-label="Язык выражения">
+        <label><input type="radio" name="ll-mode" value="css" checked> CSS</label>
+        <label><input type="radio" name="ll-mode" value="xpath"> XPath</label>
+      </div>
+      <label class="ll-field">
+        <span class="rx-label" id="ll-expr-label">CSS-селектор</span>
+        <span class="rx-input"><input id="ll-expr" type="text" spellcheck="false" autocomplete="off"
+          autocapitalize="off" aria-labelledby="ll-expr-label" aria-describedby="ll-count"></span>
+      </label>
+      <div class="editor-toolbar">
+        <button class="btn-primary sql-check-btn" type="button" id="ll-check">✓ Проверить</button>
+        <span class="muted" id="ll-count"></span>
+        <span class="spacer"></span>
+        <button class="btn-ghost" type="button" id="ll-hint" aria-expanded="false" aria-controls="ll-hint-text">💡 Подсказка</button>
+      </div>
+      <p class="muted editor-keys">Enter — проверить</p>
+      <div class="sql-hint-text" id="ll-hint-text" hidden></div>
+    </div>
+    <div id="ll-verdict" role="status"></div>
+    <div id="ll-solution"></div>
+
+    <div class="ll-stage-grid">
+      <section aria-labelledby="ll-view-title">
+        <h3 class="ll-pane-title" id="ll-view-title">Как выглядит</h3>
+        <div class="ll-stage" id="ll-stage">
+          {# Песочница: скрипты внутри не выполняются (нет allow-scripts), allow-same-origin нужен,
+             чтобы страница могла искать в ней элементы и подсвечивать их #}
+          <iframe id="ll-frame" title="Фрагмент страницы уровня" sandbox="allow-same-origin"></iframe>
+          <div class="ll-overlay" id="ll-overlay" aria-hidden="true"></div>
+        </div>
+      </section>
+      <section aria-labelledby="ll-code-title">
+        <h3 class="ll-pane-title" id="ll-code-title">HTML</h3>
+        <pre class="ll-code" id="ll-code" tabindex="0" aria-label="HTML-код уровня"></pre>
+      </section>
+    </div>
+    <p class="muted ll-legend">
+      <span class="ll-key ll-key-hit"></span> найдено
+      <span class="ll-key ll-key-good"></span> верно
+      <span class="ll-key ll-key-extra"></span> лишнее
+      <span class="ll-key ll-key-miss"></span> не найдено
+    </p>
+  </section>
+
+  <aside class="sql-schema ll-levels" aria-label="Уровни">
+    <div class="ll-levels-head">
+      <h3>Уровни</h3>
+      <button class="btn-ghost" type="button" id="ll-reset">Сбросить прогресс</button>
+    </div>
+    <nav id="ll-nav"></nav>
+    <details class="ll-cheat">
+      <summary>Шпаргалка</summary>
+      <table class="rx-cheat-table">
+        <tr><th>CSS</th><th>XPath</th></tr>
+        <tr><td><code>div</code></td><td><code>//div</code></td></tr>
+        <tr><td><code>.cls</code></td><td><code>//*[contains(concat(' ',@class,' '),' cls ')]</code></td></tr>
+        <tr><td><code>#id</code></td><td><code>//*[@id='id']</code></td></tr>
+        <tr><td><code>[a='x']</code></td><td><code>//*[@a='x']</code></td></tr>
+        <tr><td><code>[a^='x']</code></td><td><code>//*[starts-with(@a,'x')]</code></td></tr>
+        <tr><td><code>[a*='x']</code></td><td><code>//*[contains(@a,'x')]</code></td></tr>
+        <tr><td><code>a b</code></td><td><code>//a//b</code></td></tr>
+        <tr><td><code>a &gt; b</code></td><td><code>//a/b</code></td></tr>
+        <tr><td><code>a + b</code></td><td><code>//a/following-sibling::*[1][self::b]</code></td></tr>
+        <tr><td><code>a ~ b</code></td><td><code>//a/following-sibling::b</code></td></tr>
+        <tr><td><code>a:has(b)</code></td><td><code>//a[.//b]</code></td></tr>
+        <tr><td><code>a:not([x])</code></td><td><code>//a[not(@x)]</code></td></tr>
+        <tr><td><code>li:first-child</code></td><td><code>//li[1]</code></td></tr>
+        <tr><td><code>a, b</code></td><td><code>//a | //b</code></td></tr>
+        <tr><td>—</td><td><code>//b[text()='Ок']</code>, <code>/..</code></td></tr>
+      </table>
+    </details>
+  </aside>
+</div>
+
+<script type="application/json" id="ll-data">{{ {"topics": topics, "levels": levels} | tojson }}</script>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='locator-lab.js') }}"></script>
+{% endblock %}

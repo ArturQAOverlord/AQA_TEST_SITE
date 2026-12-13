@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block title %}{{ quiz.title }} — Manual QA{% endblock %}
+{% block content %}
+<div class="crumbs">
+  <a href="{{ url_for('qa_index') }}">Manual QA</a> / {{ topic.title }} · тест {{ position }} из {{ total }}
+</div>
+
+<div class="mission-meta">
+  <span class="level level-{{ quiz.level | lower }}">{{ quiz.level }}</span>
+  <span class="kind-badge">🔤 Регекс-практикум</span>
+  <span class="muted" id="rx-progress" aria-live="polite"></span>
+</div>
+<h1>{{ quiz.title }}</h1>
+<p class="lead">{{ quiz.summary }}</p>
+<div class="note">
+  Пока пишешь паттерн, совпадения подсвечиваются на данных задания. «Проверить» сверяет результат с эталоном,
+  а затем запускает скрытую проверку на других строках — она ловит паттерны, подогнанные под примеры.
+  Синтаксис — Python (<code>re</code>): флаги пишутся в начале паттерна, <code>(?i)</code>, группы в замене — <code>\1</code>.
+  <button class="btn-ghost" type="button" id="rx-theory">📖 Теория</button>
+</div>
+
+<div class="sql-layout">
+  <section class="sql-main">
+    <nav class="sql-tasks" id="rx-tasks" aria-label="Задания"></nav>
+    <article class="sql-task" id="rx-task"></article>
+
+    <div class="rx-editor">
+      <label class="rx-field">
+        <span class="rx-label">Паттерн</span>
+        <span class="rx-input"><span class="rx-slash" aria-hidden="true">/</span><input id="rx-pattern" type="text"
+          spellcheck="false" autocomplete="off" aria-label="Паттерн"><span class="rx-slash" aria-hidden="true">/</span></span>
+      </label>
+      <label class="rx-field" id="rx-repl-field" hidden>
+        <span class="rx-label">Замена</span>
+        <span class="rx-input"><input id="rx-repl" type="text" spellcheck="false" autocomplete="off" aria-label="Замена"></span>
+      </label>
+      <div class="editor-toolbar">
+        <button class="btn-primary sql-check-btn" type="button" id="rx-check">✓ Проверить</button>
+        <span class="spacer"></span>
+        <button class="btn-ghost" type="button" id="rx-hint">💡 Подсказка</button>
+        <button class="btn-ghost" type="button" id="rx-solution">🔑 Решение</button>
+      </div>
+      <p class="muted editor-keys">Enter — проверить</p>
+    </div>
+    <div id="rx-verdict" aria-live="polite"></div>
+    <div id="rx-preview"></div>
+  </section>
+
+  <aside class="sql-schema rx-cheat" aria-label="Шпаргалка">
+    <h3>Шпаргалка</h3>
+    <table class="rx-cheat-table">
+      <tr><th colspan="2">Символы</th></tr>
+      <tr><td><code>.</code></td><td>любой символ, кроме перевода строки</td></tr>
+      <tr><td><code>\d \D</code></td><td>цифра / не цифра</td></tr>
+      <tr><td><code>\w \W</code></td><td>буква, цифра, _ / остальное</td></tr>
+      <tr><td><code>\s \S</code></td><td>пробельный / не пробельный</td></tr>
+      <tr><td><code>[abc]</code></td><td>один из символов</td></tr>
+      <tr><td><code>[^abc]</code></td><td>любой, кроме этих</td></tr>
+      <tr><td><code>[a-z0-9]</code></td><td>диапазоны</td></tr>
+      <tr><td><code>\. \+ \(</code></td><td>сам символ, а не спецсимвол</td></tr>
+      <tr><th colspan="2">Повторы</th></tr>
+      <tr><td><code>?</code></td><td>0 или 1</td></tr>
+      <tr><td><code>*</code></td><td>0 и больше</td></tr>
+      <tr><td><code>+</code></td><td>1 и больше</td></tr>
+      <tr><td><code>{3} {2,5} {8,}</code></td><td>ровно, от и до, от</td></tr>
+      <tr><td><code>*? +?</code></td><td>ленивые: как можно меньше</td></tr>
+      <tr><th colspan="2">Позиции</th></tr>
+      <tr><td><code>^ $</code></td><td>начало и конец строки</td></tr>
+      <tr><td><code>\b</code></td><td>граница слова</td></tr>
+      <tr><td><code>(?=…) (?!…)</code></td><td>дальше идёт / не идёт</td></tr>
+      <tr><td><code>(?&lt;=…)</code></td><td>перед этим стоит</td></tr>
+      <tr><th colspan="2">Группы и флаги</th></tr>
+      <tr><td><code>(…)</code></td><td>группа 1, 2, … по скобкам</td></tr>
+      <tr><td><code>a|b</code></td><td>a или b</td></tr>
+      <tr><td><code>\1</code></td><td>группа 1 в замене</td></tr>
+      <tr><td><code>(?i)</code></td><td>без учёта регистра</td></tr>
+      <tr><td><code>(?m)</code></td><td>^ и $ на каждой строке</td></tr>
+    </table>
+  </aside>
+</div>
+
+<nav class="pager">
+  <a href="{{ url_for('qa_index') }}">← Все тесты трека</a>
+  {% if next %}<a href="{{ url_for('qa_quiz', slug=next.slug) }}">{{ next.title }} →</a>{% endif %}
+</nav>
+<script type="application/json" id="rx-data">{{ {"slug": quiz.slug, "tasks": tasks, "solved": solved,
+  "pass_ratio": pass_ratio} | tojson }}</script>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='regex-lab.js') }}"></script>
+{% endblock %}

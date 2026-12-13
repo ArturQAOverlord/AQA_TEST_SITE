@@ -61,6 +61,33 @@
       <div class="progress-bar small"><div class="progress-fill" style="width: {{ ((qa.passed | length) / qa.total * 100) | round(1) }}%"></div></div>
       <div class="card-foot"><span>{{ qa.total }} тестов</span><span>{{ qa.passed | length }} / {{ qa.total }} сдано</span></div>
     </a>
+    <a class="card" href="{{ url_for('aqa_index') }}">
+      <div class="card-title">Теория AQA</div>
+      <div class="card-summary">Тесты с разбором: пирамида тестов, pytest, локаторы, ожидания и флейки, архитектура,
+        API, CI и кейсы с собеседований. Плюс Python- и CI-практикумы: функции для тестов, команды, workflow, логи.</div>
+      <div class="progress-bar small"><div class="progress-fill" style="width: {{ ((aqa.passed | length) / aqa.total * 100) | round(1) }}%"></div></div>
+      <div class="card-foot"><span>{{ aqa.total }} тестов</span><span>{{ aqa.passed | length }} / {{ aqa.total }} сдано</span></div>
+    </a>
+    {# Прогресс тренажёра хранится в localStorage браузера — полоску заполняет скрипт внизу страницы #}
+    <a class="card" href="{{ url_for('locators') }}" id="locator-track" data-levels='{{ locator_ids | tojson }}'>
+      <div class="card-title">Тренажёр локаторов (CSS и XPath)</div>
+      <div class="card-summary">Интерактивные уровни: селекторы, оси и функции XPath, поле рядом с подписью, кнопка
+        в строке таблицы, динамический id. Найденные элементы подсвечиваются на лету.</div>
+      <div class="progress-bar small"><div class="progress-fill" style="width: 0%"></div></div>
+      <div class="card-foot"><span>{{ locator_ids | length }} уровней</span><span class="locator-done">0 / {{ locator_ids | length }}</span></div>
+    </a>
+    <a class="card" href="{{ url_for('interview_page') }}" id="interview-card">
+      <div class="card-title">Режим собеседования</div>
+      <div class="card-summary">15 или 20 случайных вопросов из всех тестов, таймер и никаких подсказок по ходу.
+        В конце — разбор ответов и слабые темы со ссылками на тесты и миссии.</div>
+      <div class="card-foot"><span>Manual QA + AQA</span><span>по минуте на вопрос</span></div>
+    </a>
+    <a class="card" href="{{ url_for('review_page') }}" id="review-card">
+      <div class="card-title">Повторение ошибок</div>
+      <div class="card-summary">Вопросы и задания практикумов, где ты ошибся, возвращаются через 1, 3, 7 и 16 дней,
+        пока не будут решены без ошибок.</div>
+      <div class="card-foot"><span>интервальное повторение</span><span>{{ review_due }} к повторению</span></div>
+    </a>
   </div>
 </section>
 
@@ -137,5 +164,17 @@
   document.querySelectorAll('#filters .chip').forEach(c => c.addEventListener('click', () => { state.level = c.dataset.level; apply(); }));
   document.getElementById('unsolved').addEventListener('change', e => { state.unsolved = e.target.checked; apply(); });
   apply();
+
+  // Карточка тренажёра локаторов: пройденные уровни лежат в localStorage
+  (function () {
+    const card = document.getElementById('locator-track');
+    if (!card) return;
+    const ids = new Set(JSON.parse(card.dataset.levels));
+    let solved = [];
+    try { solved = JSON.parse(localStorage.getItem('locator-lab:solved')) || []; } catch { solved = []; }
+    const done = Array.isArray(solved) ? new Set(solved.filter(id => ids.has(id))).size : 0;
+    card.querySelector('.progress-fill').style.width = `${ids.size ? (done / ids.size * 100).toFixed(1) : 0}%`;
+    card.querySelector('.locator-done').textContent = `${done} / ${ids.size}`;
+  })();
 </script>
 {% endblock %}

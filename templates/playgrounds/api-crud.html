@@ -1,0 +1,26 @@
+{% extends "playgrounds/_api.html" %}
+
+{% block brief %}
+<p>Ответ на изменение — это только обещание сервера. Надёжный тест проверяет результат <b>отдельным запросом</b>.</p>
+<ol>
+  <li>Получи токен (как в миссии «Авторизация по токену»).</li>
+  <li><code>POST /api/shop/products</code> с <code>{"name": "Тестовый товар", "price": 1000, "category": "home"}</code>:
+    201, заголовок <code>Location</code> — <code>/api/shop/products/&lt;id нового товара&gt;</code>.</li>
+  <li><code>GET</code> по адресу из <code>Location</code> — товар с теми же полями.</li>
+  <li><code>PATCH</code> с <code>{"price": 1500}</code> — 200; новый <code>GET</code> показывает цену 1500.</li>
+  <li><code>DELETE</code> — 204; после этого <code>GET</code> — 404.</li>
+</ol>
+<p class="muted">Зелёный прогон миссию не засчитывает: тест прогоняется на версиях API с подложенными багами и должен упасть на каждой. Список багов — в блоке проверки ниже.</p>
+{% endblock %}
+
+{% block hint %}
+<pre><code>headers = {"Authorization": f"Bearer {token}"}
+created = api.post("/api/shop/products", data={...}, headers=headers)
+assert created.status == 201
+url = created.headers["location"]
+api.patch(url, data={"price": 1500}, headers=headers)
+assert api.get(url).json()["price"] == 1500</code></pre>
+<p>Получение токена удобно вынести в функцию-хелпер: он понадобится в каждой следующей миссии.</p>
+{% endblock %}
+
+{% block presets %}[{"label": "Получить токен", "method": "POST", "path": "/api/shop/auth", "body": {"username": "student", "password": "playwright123"}}, {"label": "Создать товар", "method": "POST", "path": "/api/shop/products", "body": {"name": "Тестовый товар", "price": 1000, "category": "home"}}, {"label": "Изменить цену товара 24", "method": "PATCH", "path": "/api/shop/products/24", "body": {"price": 1500}}, {"label": "Удалить товар 24", "method": "DELETE", "path": "/api/shop/products/24"}]{% endblock %}

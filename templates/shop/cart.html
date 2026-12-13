@@ -1,0 +1,26 @@
+{% extends "shop/base.html" %}
+{% block title %}Корзина{% endblock %}
+{% block content %}
+<h1>Корзина</h1>
+<p id="cart-empty" hidden>Корзина пуста. <a href="{{ url_for('shop_catalog') }}">Перейти в каталог</a></p>
+<div class="cart-layout">
+  <table class="cart" id="cart-table" hidden>
+    <thead><tr><th>Товар</th><th>Цена</th><th>Количество</th><th>Сумма</th><th></th></tr></thead>
+    <tbody id="cart-lines"></tbody>
+  </table>
+  <aside class="panel summary" id="cart-side" hidden>
+    <form id="promo-form" class="promo">
+      <div class="field"><label for="promo">Промокод</label><input id="promo" autocomplete="off"></div>
+      <button type="submit">Применить</button>
+      <p class="error" role="alert" id="promo-error"></p>
+      <p class="ok" id="promo-applied"></p>
+    </form>
+    <dl>
+      <dt>Товары</dt><dd data-testid="cart-subtotal" id="cart-subtotal"></dd>
+      <dt>Скидка</dt><dd data-testid="cart-discount" id="cart-discount"></dd>
+      <dt>Итого</dt><dd data-testid="cart-total" id="cart-total" class="total"></dd>
+    </dl>
+    <a class="btn primary" href="{{ url_for('shop_checkout_page') }}">Оформить заказ</a>
+  </aside>
+</div>
+{% endblock %}

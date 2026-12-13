@@ -6,6 +6,7 @@ venv/
 progress.json
 verified.json
 qa_progress.json
+review.json
 .*.tmp
 data/
 test-results/
@@ -15,3 +16,5 @@ allure-report/
 __snapshots__/
 .venv/
 runs/
+lab.sqlite
+lab.sqlite-*

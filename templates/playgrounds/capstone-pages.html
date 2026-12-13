@@ -1,0 +1,39 @@
+{% extends "playgrounds/_capstone.html" %}
+
+{% block brief %}
+<p>Финальный проект — тесты для учебного магазина <a href="/shop" target="_blank">/shop</a>, как на работе:
+  по требованиям (<a href="/shop/spec" target="_blank">/shop/spec</a>), с Page Object, фикстурами и проверками через API.
+  Шесть этапов, на каждом verify.py прячет в магазин баги — твой тест должен их поймать.</p>
+<p><b>Этап 1.</b> Опиши страницы магазина классами Page Object и напиши тест на корзину:</p>
+<ol>
+  <li>Войди через форму (<code>student</code> / <code>playwright123</code>) — в шапке появилось имя пользователя.</li>
+  <li>Положи в корзину «Чистый код» и «Тестирование ПО» — счётчик корзины в шапке показывает <b>2</b>.</li>
+  <li>В корзине увеличь «Чистый код» до 2 штук: сумма строки — <b>2 980 ₽</b>, «Товары» — <b>4 170 ₽</b>.</li>
+  <li>Удали «Тестирование ПО»: осталась одна строка, и это «Чистый код»; «Итого» — <b>2 980 ₽</b>.</li>
+</ol>
+<p>Структура: минимум три класса — <code>LoginPage</code>, <code>CatalogPage</code>, <code>CartPage</code>
+  (общую шапку удобно вынести в базовый класс). В самой функции теста — ни одного <code>get_by_…</code> и
+  <code>locator</code>: только шаги Page Object и <code>expect()</code>.</p>
+{% endblock %}
+
+{% block hint %}
+<pre><code>class ShopPage:
+    def __init__(self, page: Page):
+        self.page = page
+        self.cart_count = page.get_by_test_id("cart-count")
+
+
+class CatalogPage(ShopPage):
+    def card(self, name: str):
+        return self.page.get_by_role("article", name=name, exact=True)
+
+    def add_to_cart(self, name: str) -> "CatalogPage":
+        self.card(name).get_by_role("button", name="В корзину").click()
+        expect(self.page.get_by_role("status")).to_have_text(f"«{name}» в корзине")
+        return self</code></pre>
+<p>Карточка товара — <code>article</code>, её имя берётся из заголовка. Строки корзины —
+  <code>get_by_test_id("cart-line")</code>, отфильтрованные по названию; суммы — test-id
+  <code>line-sum</code>, <code>cart-subtotal</code>, <code>cart-total</code>.</p>
+<p>После «В корзину» дождись всплывающего сообщения: иначе тест уйдёт в корзину раньше, чем сервер сохранит товар.
+  Метод, который ведёт на другую страницу, возвращает её Page Object.</p>
+{% endblock %}

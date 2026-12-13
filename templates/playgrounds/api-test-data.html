@@ -1,0 +1,71 @@
+{% extends "play.html" %}
+
+{% block brief %}
+<p>UI-тесту нужны данные, но создавать их через интерфейс долго и хрупко. Правильный приём — подготовить данные
+  через API в фикстуре, а в тесте проверять только интерфейс.</p>
+<ol>
+  <li>Фикстура <code>product</code>: получи токен через <code>page.request</code>, создай товар с уникальным названием
+    (например, с <code>uuid4</code>) и ценой 4321, отдай его тесту через <code>yield</code>, а после теста удали
+    (<code>DELETE</code>).</li>
+  <li>Тест: открой <code>/play/api-test-data</code>, найди товар по названию и проверь, что карточка видна и цена
+    в ней — «4 321 ₽».</li>
+</ol>
+<p><code>page.request</code> делит cookies с браузером, поэтому страница видит ту же копию магазина, где создан товар.
+  Отдельный <code>playwright.request.new_context()</code> — другой клиент: товар туда не попадёт.</p>
+<p>Структура проверяется разбором кода: фикстура с <code>yield</code> и удалением после него.</p>
+{% endblock %}
+
+{% block hint %}
+<pre><code>@pytest.fixture
+def product(page: Page):
+    token = page.request.post("/api/shop/auth", data={...}).json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+    created = page.request.post("/api/shop/products", data={...}, headers=headers).json()
+    yield created
+    page.request.delete(f"/api/shop/products/{created['id']}", headers=headers)</code></pre>
+<p>Код после <code>yield</code> выполнится и тогда, когда тест упал: данные не копятся от прогона к прогону.</p>
+{% endblock %}
+
+{% block content %}
+<div class="panel stack" style="max-width: 560px">
+  <h3>Каталог</h3>
+  <form class="row" id="search-form" role="search">
+    <input id="search" type="search" aria-label="Поиск товара" placeholder="Название товара" style="flex: 1">
+    <button type="submit">Найти</button>
+  </form>
+  <p class="muted" id="search-state" aria-live="polite">Введите название и нажмите «Найти»</p>
+  <ul class="plain stack" id="results" aria-label="Товары"></ul>
+</div>
+{% endblock %}
+
+{% block script %}
+<script>
+  const SEEDED = 23;  // товары из стартового каталога; всё, что выше, создано тестом
+  const money = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' ₽';
+
+  document.getElementById('search-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const q = document.getElementById('search').value.trim();
+    const state = document.getElementById('search-state');
+    const list = document.getElementById('results');
+    state.textContent = 'Ищу…';
+    const r = await fetch('/api/shop/products?' + new URLSearchParams({ q, limit: 50 }));
+    let items = (await r.json()).items || [];
+    if (Lab.mutant === 'stale-list') items = items.filter(p => p.id <= SEEDED);
+    list.replaceChildren(...items.map(p => {
+      const li = document.createElement('li');
+      li.className = 'card';
+      li.setAttribute('aria-label', p.name);
+      const name = document.createElement('b');
+      name.textContent = p.name;  // название пришло из API — только как текст
+      const price = document.createElement('div');
+      price.className = 'price';
+      price.textContent = money(Lab.mutant === 'wrong-price' ? Math.floor(p.price / 10) : p.price);
+      li.append(name, price);
+      return li;
+    }));
+    state.textContent = items.length ? `Найдено: ${items.length}` : 'Ничего не найдено';
+    if (items.some(p => p.id > SEEDED)) Lab.success('Товар, созданный через API, виден в каталоге');
+  });
+</script>
+{% endblock %}

@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Повторение ошибок{% endblock %}
+{% block content %}
+<div class="quiz-layout">
+  <h1>Повторение ошибок</h1>
+  <p class="lead">Сюда попадают вопросы тестов и задания практикумов, где ты ошибся. Каждый возвращается через
+    {{ intervals[0] }} день; верный ответ переносит его на {{ intervals[1:] | join(", ") }} дней, после последнего
+    интервала он выучен и уходит из списка. Ошибка — и отсчёт начинается заново.</p>
+
+  {% if not due and not later %}
+  <p class="done-mark" id="review-empty">Повторять пока нечего. Ошибки из тестов, практикумов и
+    <a href="{{ url_for('interview_page') }}">собеседования</a> появятся здесь на следующий день.</p>
+  {% endif %}
+
+  {% if due %}
+  <h2>Пора повторить <span class="muted">· {{ due | length }}</span></h2>
+  <ol class="review-list" id="review-due">
+    {% for item in due %}
+    <li class="quiz-card review-item" data-key="{{ item.key }}">
+      <p class="muted review-meta">{{ item.topic }} · {{ item.quiz }} · повторение {{ item.stage + 1 }} из {{ intervals | length }}</p>
+      {% if item.type == "task" %}
+      <p class="quiz-text">Задание {{ item.number }}: {{ item.title }}</p>
+      <a class="btn-primary" href="{{ url_for('qa_quiz', slug=item.slug) }}#{{ item.task_id | urlencode }}">Решить снова →</a>
+      <p class="muted">Решение, засчитанное в срок, перенесёт задание на следующий интервал.</p>
+      {% else %}
+      <div class="review-question"></div>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+  {% endif %}
+
+  {% if later %}
+  <h2>Ждут своего срока <span class="muted">· {{ later | length }}</span></h2>
+  <table class="review-later" id="review-later">
+    <thead><tr><th>Что</th><th>Тема</th><th>Когда</th><th>Интервал</th></tr></thead>
+    <tbody>
+      {% for item in later %}
+      <tr>
+        <td>{% if item.type == "task" %}Задание: {{ item.title }}{% else %}Вопрос из теста «{{ item.quiz }}»{% endif %}</td>
+        <td>{{ item.topic }}</td>
+        <td>{{ item.due }}</td>
+        <td>{{ item.stage + 1 }} из {{ intervals | length }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</div>
+<script type="application/json" id="review-data">{{ due | selectattr("type", "equalto", "question") | list | tojson }}</script>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='review.js') }}"></script>
+{% endblock %}

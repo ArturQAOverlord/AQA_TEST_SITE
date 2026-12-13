@@ -1,0 +1,76 @@
+{% extends "play.html" %}
+
+{% block brief %}
+<p>Перевод между своими счетами: <code>/play/db-transfer?owner=&lt;владелец&gt;</code>. Деньги — место, где баги
+  стоят дороже всего: проверь не только сообщение на странице, но и обе таблицы.</p>
+<ol>
+  <li>Фикстура создаёт в <code>accounts</code> два счёта уникального владельца: «Основной» с балансом
+    1 000,00 ₽ и «Копилка» с 0 ₽ — и удаляет их (и переводы по ним) после теста.</li>
+  <li>Переведи через страницу <b>256,15 ₽</b> с «Основного» на «Копилку». Проверь сообщение
+    «Переведено 256,15 ₽», а в базе — балансы <b>74 385</b> и <b>25 615</b> копеек и ровно одну запись в
+    <code>transfers</code> на 25 615 копеек.</li>
+  <li>Попробуй перевести ещё 800 ₽ — денег не хватает: сообщение «Недостаточно средств», и в базе <b>ничего</b> не
+    изменилось — ни балансы, ни число переводов.</li>
+</ol>
+{% include "playgrounds/_db_schema.html" %}
+{% endblock %}
+
+{% block hint %}
+<pre><code>def balances(db, owner):
+    rows = db.execute("SELECT title, balance_cents FROM accounts WHERE owner = ?", (owner,))
+    return {r["title"]: r["balance_cents"] for r in rows}</code></pre>
+<p>Деньги в базе — целые копейки: сравнивай целые числа, а не float. Неудачная операция проверяется так же
+  тщательно, как удачная: сними состояние до, повтори после и сравни.</p>
+{% endblock %}
+
+{% block content %}
+<form class="panel stack" id="form" style="max-width: 420px">
+  <h2>Перевод между счетами</h2>
+  <div class="field"><label for="from">Со счёта</label><select id="from"></select></div>
+  <div class="field"><label for="to">На счёт</label><select id="to"></select></div>
+  <div class="field"><label for="amount">Сумма, ₽</label><input id="amount" inputmode="decimal" autocomplete="off"></div>
+  <button class="primary" type="submit">Перевести</button>
+  <p role="status" id="msg"></p>
+</form>
+<section class="panel" style="max-width: 420px">
+  <h3>Счета</h3>
+  <ul class="plain" id="accounts" aria-label="Счета"></ul>
+</section>
+{% endblock %}
+
+{% block script %}
+<script>
+  const owner = new URLSearchParams(location.search).get('owner') || '';
+  const msg = document.getElementById('msg');
+
+  async function load(keepSelection) {
+    const r = await fetch('/api/db/accounts?owner=' + encodeURIComponent(owner));
+    const { accounts } = await r.json();
+    const list = document.getElementById('accounts');
+    list.replaceChildren(...accounts.map(a => {
+      const li = document.createElement('li');
+      li.textContent = `${a.title}: ${a.balance}`;
+      return li;
+    }));
+    if (keepSelection) return;
+    for (const id of ['from', 'to']) {
+      document.getElementById(id).replaceChildren(...accounts.map(a => new Option(a.title, a.id)));
+    }
+    if (accounts.length > 1) document.getElementById('to').selectedIndex = 1;
+    if (!accounts.length) msg.textContent = 'Счетов нет: откройте страницу с параметром ?owner=<владелец>';
+  }
+
+  document.getElementById('form').addEventListener('submit', async e => {
+    e.preventDefault();
+    msg.textContent = '';
+    const r = await fetch('/api/db/transfer', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ owner, from_id: document.getElementById('from').value, to_id: document.getElementById('to').value,
+                             amount: document.getElementById('amount').value }) });
+    const data = await r.json();
+    msg.textContent = r.ok ? data.message : data.error;
+    await load(true);
+    if (r.ok) Lab.success();
+  });
+  load(false);
+</script>
+{% endblock %}

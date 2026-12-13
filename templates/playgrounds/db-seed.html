@@ -1,0 +1,71 @@
+{% extends "play.html" %}
+
+{% block brief %}
+<p>Страница «Мои заказы» показывает заказы пользователя: <code>/play/db-seed?user=&lt;id&gt;</code>. Чтобы
+  её проверить, нужен пользователь с заказами в разных статусах. Создавать их через интерфейс долго —
+  положи их прямо в базу.</p>
+<ol>
+  <li>Фикстура вставляет в <code>users</code> пользователя с уникальным email и три его заказа в <code>orders</code>:
+    <code>new</code> на 1 000,00 ₽, <code>paid</code> на 2 500,50 ₽ и <code>cancelled</code> на 700,00 ₽
+    (суммы — в копейках). Отдаёт тесту id пользователя через <code>yield</code>, а после теста удаляет
+    заказы и пользователя.</li>
+  <li>Тест открывает страницу пользователя и проверяет: заказов ровно три, статусы — «Новый», «Оплачен»,
+    «Отменён», а «Оплачено всего» — <b>2 500,50 ₽</b> (отменённые не считаются).</li>
+</ol>
+<p>Структура проверяется разбором кода: фикстура с <code>INSERT</code>, <code>yield</code> и <code>DELETE</code> после него.</p>
+{% include "playgrounds/_db_schema.html" %}
+{% endblock %}
+
+{% block hint %}
+<pre><code>@pytest.fixture
+def user_with_orders(db):
+    cur = db.execute("INSERT INTO users (email, name, password_hash) VALUES (?, ?, ?)",
+                     (f"seed-{uuid.uuid4().hex[:8]}@lab.test", "Тест Сидов", "sha256$x"))
+    user_id = cur.lastrowid
+    db.executemany("INSERT INTO orders (user_id, number, status, total_cents) VALUES (?, ?, ?, ?)", [...])
+    yield user_id
+    db.execute("DELETE FROM orders WHERE user_id = ?", (user_id,))
+    db.execute("DELETE FROM users WHERE id = ?", (user_id,))</code></pre>
+<p>Сначала удаляются заказы, потом пользователь: заказы ссылаются на него. Строки таблицы на странице —
+  <code>get_by_role("row")</code>; у первой строки — заголовки.</p>
+{% endblock %}
+
+{% block content %}
+<section class="panel stack">
+  <h2 id="title">Мои заказы</h2>
+  <p class="error" role="alert" id="err"></p>
+  <table class="orders" id="orders" hidden>
+    <thead><tr><th>Номер</th><th>Статус</th><th>Сумма</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <p id="paid-line" hidden>Оплачено всего: <b data-testid="paid-total" id="paid"></b></p>
+</section>
+{% endblock %}
+
+{% block script %}
+<script>
+  (async () => {
+    const user = new URLSearchParams(location.search).get('user');
+    const err = document.getElementById('err');
+    if (!user) { err.textContent = 'Откройте страницу с параметром ?user=<id пользователя>'; return; }
+    const r = await fetch('/api/db/orders?user=' + encodeURIComponent(user));
+    const data = await r.json();
+    if (!r.ok) { err.textContent = data.error; return; }
+    document.getElementById('title').textContent = `Мои заказы — ${data.user.name}`;
+    const rows = document.getElementById('rows');
+    for (const o of data.orders) {
+      const tr = document.createElement('tr');
+      for (const value of [o.number, o.status, o.total]) {
+        const td = document.createElement('td');
+        td.textContent = value;
+        tr.appendChild(td);
+      }
+      rows.appendChild(tr);
+    }
+    document.getElementById('orders').hidden = false;
+    document.getElementById('paid').textContent = data.paid;
+    document.getElementById('paid-line').hidden = false;
+    Lab.success();
+  })();
+</script>
+{% endblock %}

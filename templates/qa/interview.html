@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block title %}Режим собеседования{% endblock %}
+{% block content %}
+<div class="quiz-layout">
+  <h1>Режим собеседования</h1>
+  <p class="lead">Случайные вопросы из тестов Manual QA и «Теории AQA» — как на настоящем собеседовании:
+    на всё ограниченное время, правильные ответы и разборы только в конце. В итоге — слабые темы со ссылками
+    на тесты и миссии, а ошибки попадут в <a href="{{ url_for('review_page') }}">повторение</a>.</p>
+
+  <section class="quiz-card" id="interview" aria-live="polite">
+    <form id="interview-setup" class="interview-setup">
+      <fieldset>
+        <legend>Вопросы</legend>
+        <label class="inline"><input type="radio" name="track" value="all" checked> Все темы
+          <span class="muted">({{ pool.all }} вопросов)</span></label>
+        <label class="inline"><input type="radio" name="track" value="qa"> Manual QA
+          <span class="muted">({{ pool.qa }})</span></label>
+        <label class="inline"><input type="radio" name="track" value="aqa"> Теория AQA
+          <span class="muted">({{ pool.aqa }})</span></label>
+      </fieldset>
+      <fieldset>
+        <legend>Сколько</legend>
+        {% for size in sizes %}
+        <label class="inline"><input type="radio" name="count" value="{{ size }}" {% if loop.first %}checked{% endif %}>
+          {{ size }} вопросов · {{ size * seconds // 60 }} минут</label>
+        {% endfor %}
+      </fieldset>
+      <p class="muted">Вопрос можно пропустить — он засчитается как неверный. Когда время выйдет, собеседование
+        закончится само, оставшиеся вопросы тоже станут неверными.</p>
+      <div class="row-gap"><button type="submit" class="btn-primary">Начать собеседование</button></div>
+      <p class="warn-mark" role="alert" id="interview-error"></p>
+    </form>
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='interview.js') }}"></script>
+{% endblock %}

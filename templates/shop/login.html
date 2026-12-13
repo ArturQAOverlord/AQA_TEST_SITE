@@ -1,0 +1,12 @@
+{% extends "shop/base.html" %}
+{% block title %}Вход{% endblock %}
+{% block content %}
+<form class="panel narrow" id="login-form">
+  <h1>Вход</h1>
+  <p class="muted">Учётная запись: <code>student</code> / <code>playwright123</code></p>
+  <div class="field"><label for="username">Логин</label><input id="username" autocomplete="username"></div>
+  <div class="field"><label for="password">Пароль</label><input id="password" type="password" autocomplete="current-password"></div>
+  <p class="error" role="alert" id="login-error"></p>
+  <button class="primary" type="submit">Войти</button>
+</form>
+{% endblock %}

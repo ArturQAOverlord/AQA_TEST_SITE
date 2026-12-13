@@ -4,6 +4,9 @@
   if (!box) return;
   const slug = box.dataset.slug;
   const kind = box.dataset.kind;
+  // API-миссии идут без браузера: вместо экрана и видео показываем журнал запросов теста
+  const browser = box.dataset.browser !== 'false';
+  const slowBox = document.getElementById('slow');
   const textarea = document.getElementById('code');
   const runBtn = document.getElementById('run');
   const saveState = document.getElementById('save-state');
@@ -11,40 +14,6 @@
   const summary = document.getElementById('run-summary');
   const output = document.getElementById('run-output');
   const starter = JSON.parse(document.getElementById('starter').textContent);
-
-  // Подсказки по Ctrl+Space и после точки: самое ходовое API Playwright и pytest
-  const WORDS = [
-    'goto', 'reload', 'get_by_role', 'get_by_text', 'get_by_label', 'get_by_placeholder', 'get_by_test_id',
-    'get_by_alt_text', 'get_by_title', 'locator', 'frame_locator', 'content_frame', 'filter', 'first', 'last',
-    'nth', 'and_', 'or_', 'all', 'count', 'click', 'dblclick', 'fill', 'clear', 'press', 'press_sequentially',
-    'check', 'uncheck', 'set_checked', 'select_option', 'hover', 'focus', 'blur', 'drag_to', 'set_input_files',
-    'scroll_into_view_if_needed', 'inner_text', 'all_inner_texts', 'text_content', 'input_value',
-    'get_attribute', 'bounding_box', 'screenshot', 'evaluate', 'is_visible', 'is_hidden', 'is_enabled',
-    'is_disabled', 'is_checked', 'wait_for', 'wait_for_url', 'wait_for_function', 'wait_for_load_state',
-    'wait_for_timeout', 'expect_response', 'expect_request', 'expect_popup', 'expect_download',
-    'expect_file_chooser', 'expect_websocket', 'expect_event', 'route', 'unroute', 'route_from_har',
-    'route_web_socket', 'fulfill', 'abort', 'continue_', 'fetch', 'post_data_json', 'json', 'status', 'ok',
-    'on', 'once', 'accept', 'dismiss', 'context', 'request', 'keyboard', 'mouse', 'clock', 'add_cookies',
-    'cookies', 'storage_state', 'add_init_script', 'add_locator_handler', 'set_viewport_size', 'emulate_media',
-    'grant_permissions', 'set_geolocation', 'set_offline', 'new_context', 'new_page', 'close',
-    'to_have_text', 'to_contain_text', 'to_have_count', 'to_have_value', 'to_have_values', 'to_have_attribute',
-    'to_have_class', 'to_have_css', 'to_have_id', 'to_have_url', 'to_have_title', 'to_be_visible',
-    'to_be_hidden', 'to_be_enabled', 'to_be_disabled', 'to_be_checked', 'to_be_editable', 'to_be_empty',
-    'to_be_focused', 'to_be_attached', 'to_have_accessible_name', 'to_have_accessible_description',
-    'to_have_role', 'to_match_aria_snapshot', 'to_be_ok', 'not_to_be_visible', 'not_to_have_count',
-    'not_to_be_checked', 'not_to_be_attached', 'not_to_have_text', 'expect', 'exact', 'name', 'has_text',
-    'has', 'has_not', 'timeout', 'label', 'button', 'parametrize', 'fixture', 'mark',
-  ];
-
-  function hint(cm) {
-    const cur = cm.getCursor();
-    const line = cm.getLine(cur.line);
-    let start = cur.ch;
-    while (start && /\w/.test(line[start - 1])) start--;
-    const word = line.slice(start, cur.ch);
-    const list = WORDS.filter(w => w.startsWith(word) && w !== word);
-    return { list, from: CodeMirror.Pos(cur.line, start), to: CodeMirror.Pos(cur.line, cur.ch) };
-  }
 
   let editor = null;
   if (window.CodeMirror) {
@@ -59,7 +28,7 @@
       extraKeys: {
         Tab: cm => (cm.somethingSelected() ? cm.indentSelection('add') : cm.replaceSelection('    ')),
         'Shift-Tab': cm => cm.indentSelection('subtract'),
-        'Ctrl-Space': cm => cm.showHint({ hint, completeSingle: false }),
+        'Ctrl-Space': cm => cm.showHint({ hint: LabHints.hint, completeSingle: false, explicit: true }),
         'Ctrl-Enter': () => run(),
         'Cmd-Enter': () => run(),
         'Ctrl-S': () => save(),
@@ -68,8 +37,14 @@
         'Cmd-/': 'toggleComment',
       },
     });
+    // Подсказки всплывают сами: после точки, на первой букве имени и в кавычках аргументов вроде get_by_role("…")
     editor.on('inputRead', (cm, change) => {
-      if (change.text[0] === '.') cm.showHint({ hint, completeSingle: false });
+      if (change.origin !== '+input') return;
+      const active = cm.state.completionActive;
+      // Подсказывать больше нечего (слово набрано целиком) — закрываем сразу: иначе show-hint
+      // до следующего кадра перехватывает Enter, и перевод строки теряется
+      if (active) { if (!LabHints.hint(cm, active.options)) active.close(); return; }
+      if (/[\w."']$/.test(change.text[change.text.length - 1])) cm.showHint({ hint: LabHints.hint, completeSingle: false });
     });
     editor.on('change', () => { saveState.textContent = 'есть несохранённые изменения'; });
   } else {
@@ -120,14 +95,14 @@
     summary.className = 'run-summary';
     summary.textContent = 'Запускаю pytest…';
     output.textContent = '';
-    startLive();
+    if (browser) startLive();
     try {
       const headed = document.getElementById('headed');
       const r = await fetch(`/api/run/${slug}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ code: getCode(), headed: headed ? headed.checked : false,
-          slow: document.getElementById('slow').checked }),
+          slow: slowBox ? slowBox.checked : false }),
       });
       if (!r.ok) {
         summary.className = 'run-summary fail';
@@ -141,7 +116,8 @@
       output.textContent = data.output;
       saveState.textContent = 'сохранён';
       if (data.solved) document.getElementById('solved-badge').classList.remove('hidden');
-      showVideos(data.videos || [], document.getElementById('slow').checked);
+      if (browser) showVideos(data.videos || [], slowBox ? slowBox.checked : false);
+      if (data.api_log) showApiLog(data.api_log, !browser);
     } catch (e) {
       summary.className = 'run-summary fail';
       summary.textContent = 'Не удалось связаться с сервером: ' + e;
@@ -201,6 +177,39 @@
   function stopLive() {
     if (liveSocket) liveSocket.close();
     liveSocket = null;
+  }
+
+  // Журнал запросов теста к учебному API: метод, путь, статус, а внутри — заголовки и тела
+  function showApiLog(entries, replace) {
+    const make = (tag, cls, text) => {
+      const node = document.createElement(tag);
+      if (cls) node.className = cls;
+      if (text !== undefined) node.textContent = text;  // всё из журнала — только как текст
+      return node;
+    };
+    const pretty = text => {
+      try { return JSON.stringify(JSON.parse(text), null, 2); } catch { return text; }
+    };
+    const headers = obj => Object.entries(obj || {}).map(([k, v]) => `${k}: ${v}`).join('\n');
+    if (replace) videoPane.replaceChildren();
+    tabVideo.disabled = false;
+    videoPane.appendChild(make('h4', 'api-log-title', `Запросы теста к /api/shop/ · ${entries.length}`));
+    if (!entries.length) {
+      videoPane.appendChild(make('p', 'preview-hint', 'Тест не отправил ни одного запроса к /api/shop/.'));
+    }
+    entries.forEach(e => {
+      const item = make('details', `api-call ${e.status < 400 ? 'ok' : 'fail'}`);
+      const summary = make('summary');
+      summary.append(make('b', 'api-call-method', e.method), ` ${e.path} → `,
+        make('b', 'api-call-status', String(e.status)), make('span', 'muted', ` · ${e.ms} мс`));
+      item.appendChild(summary);
+      const request = [headers(e.request_headers), pretty(e.request_body || '')].filter(Boolean).join('\n\n');
+      const response = [headers(e.response_headers), pretty(e.response_body || '')].filter(Boolean).join('\n\n');
+      item.append(make('div', 'api-call-label', 'Запрос'), make('pre', '', request || '(без заголовков и тела)'),
+        make('div', 'api-call-label', 'Ответ'), make('pre', '', response || '(пустое тело)'));
+      videoPane.appendChild(item);
+    });
+    if (replace) selectTab(true);
   }
 
   function showVideos(urls, slow) {

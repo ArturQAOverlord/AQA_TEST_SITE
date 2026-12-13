@@ -1,0 +1,35 @@
+{% extends "playgrounds/_capstone.html" %}
+
+{% block brief %}
+<p><b>Этап 3.</b> Сквозной сценарий: от корзины до страницы заказа — и сверка с тем, что сохранил сервер.
+  UI может показать одно, а в базу уйти другое; такие баги ловит только проверка через API.</p>
+<ol>
+  <li>Вход — фикстурой из этапа 2. Корзину наполни через API: «Чистый код» (id 1) × 2.</li>
+  <li>На <code>/shop/checkout</code> заполни имя, email, телефон <code>+7 999 123-45-67</code>, адрес,
+    выбери «Курьер» и подтверди заказ.</li>
+  <li>На странице заказа: заголовок «Заказ A-… оформлен», доставка «Курьер: 390 ₽», итог <b>3 370 ₽</b>,
+    счётчик корзины <b>0</b>.</li>
+  <li>Через API (<code>GET /api/shop/purchases</code>): заказ ровно один, его <code>total</code> = 3370,
+    <code>delivery_cost</code> = 390, номер совпадает с заголовком страницы, а корзина
+    (<code>GET /api/shop/cart</code>) пуста.</li>
+</ol>
+<p>Локаторов в функции теста по-прежнему нет — добавь Page Object для оформления и страницы заказа.</p>
+{% endblock %}
+
+{% block hint %}
+<pre><code>class ShopApi:
+    def __init__(self, request: APIRequestContext, token: str):
+        self.request = request
+        self.headers = {"Authorization": f"Bearer {token}"}
+
+    def add_to_cart(self, product_id: int, qty: int = 1) -> dict:
+        resp = self.request.post("/api/shop/cart/items", headers=self.headers,
+                                 data={"product_id": product_id, "qty": qty})
+        expect(resp).to_be_ok()
+        return resp.json()
+
+    def purchases(self) -> list[dict]:
+        return self.request.get("/api/shop/purchases", headers=self.headers).json()</code></pre>
+<p>Небольшой клиент API рядом с Page Object — обычная часть тестового проекта. Номер заказа сначала возьми из API,
+  потом проверь заголовок: <code>expect(order.title).to_have_text(f"Заказ {saved[0]['number']} оформлен")</code>.</p>
+{% endblock %}

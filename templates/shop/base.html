@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{% endblock %} · Учебный магазин</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='play.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='shop.css') }}">
+</head>
+{# Учебная витрина финального проекта: данные — из /api/shop/..., у каждого браузерного контекста своя копия магазина #}
+<body data-page="{{ page }}" {% block body_attrs %}{% endblock %}>
+  <header class="shop-header">
+    <a class="shop-logo" href="{{ url_for('shop_catalog') }}">🛒 Учебный магазин</a>
+    <nav aria-label="Магазин">
+      <a href="{{ url_for('shop_catalog') }}">Каталог</a>
+      <a href="{{ url_for('shop_orders_page') }}">Мои заказы</a>
+      <a href="{{ url_for('shop_cart_page') }}">Корзина <span class="badge" id="cart-count" data-testid="cart-count">0</span></a>
+      <a href="{{ url_for('shop_spec') }}">Требования</a>
+    </nav>
+    <div class="user-area" id="user-area"></div>
+  </header>
+  <main class="shop-main">
+    {% block content %}{% endblock %}
+  </main>
+  <div id="toast" class="toast" role="status" hidden></div>
+  {% if bug %}<script>window.SHOP_BUG = {{ bug | tojson }};</script>{% endif %}
+  <script src="{{ url_for('static', filename='shop.js') }}"></script>
+</body>
+</html>

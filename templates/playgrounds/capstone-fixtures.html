@@ -1,0 +1,43 @@
+{% extends "playgrounds/_capstone.html" %}
+
+{% block brief %}
+<p><b>Этап 2.</b> Входить через форму в каждом тесте долго, а полагаться на товары из витрины — хрупко.
+  Подготовь всё через API в фикстурах, а UI-тест оставь про то, что он проверяет.</p>
+<ul>
+  <li><b>Вход.</b> Фикстура получает токен <code>POST /api/shop/auth</code> и кладёт его в
+    <code>localStorage["shop-token"]</code> до открытия страниц — через <code>page.add_init_script(...)</code>.
+    Форму <code>/shop/login</code> ни тест, ни фикстуры не открывают.</li>
+  <li><b>Данные.</b> Фикстура создаёт товар <code>POST /api/shop/products</code> с уникальным названием с
+    заглавной буквы (например, <code>Тестовый товар 3f9a1c2e</code>), ценой <b>1234</b> и категорией
+    <code>home</code>, отдаёт его через <code>yield</code>, а после теста удаляет (<code>DELETE</code>).</li>
+</ul>
+<p>Тест: открой каталог, найди товар поиском по названию <b>строчными буквами</b> — найдена ровно одна карточка с
+  ценой <b>1 234 ₽</b>. Положи его в корзину: в корзине одна строка, количество <b>1</b>, «Итого» <b>1 234 ₽</b>.</p>
+<p>Справка по API — внизу <a href="/shop/spec" target="_blank">/shop/spec</a>. Ходи в API через
+  <code>page.request</code>: он делит cookie с браузером, а значит, и копию магазина.</p>
+{% endblock %}
+
+{% block hint %}
+<pre><code>@pytest.fixture
+def token(page: Page) -> str:
+    resp = page.request.post("/api/shop/auth", data={"username": "student", "password": "playwright123"})
+    expect(resp).to_be_ok()
+    return resp.json()["access_token"]
+
+
+@pytest.fixture
+def logged_in(page: Page, token: str) -> Page:
+    page.add_init_script(f"localStorage.setItem('shop-token', '{token}')")
+    return page
+
+
+@pytest.fixture
+def product(page: Page, token: str):
+    headers = {"Authorization": f"Bearer {token}"}
+    resp = page.request.post("/api/shop/products", headers=headers, data={...})
+    item = resp.json()
+    yield item
+    page.request.delete(f"/api/shop/products/{item['id']}", headers=headers)</code></pre>
+<p>Уникальное имя — <code>uuid.uuid4().hex[:8]</code>: так тесты не мешают друг другу при параллельном запуске.
+  Page Object из этапа 1 перенеси в этот файл.</p>
+{% endblock %}

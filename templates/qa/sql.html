@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block title %}{{ quiz.title }} — Manual QA{% endblock %}
+{% block head %}
+{# Без интернета CDN не загрузится — тогда запрос пишется в обычном текстовом поле #}
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/material-darker.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/hint/show-hint.min.css">
+{% endblock %}
+{% macro value(v) %}{% if v is none %}<td class="sql-null">NULL</td>{% elif v == "" %}<td class="sql-empty" title="пустая строка">''</td>{% elif v is number %}<td class="num">{{ v }}</td>{% else %}<td>{{ v }}</td>{% endif %}{% endmacro %}
+{% block content %}
+<div class="crumbs">
+  <a href="{{ url_for('qa_index') }}">Manual QA</a> / {{ topic.title }} · тест {{ position }} из {{ total }}
+</div>
+
+<div class="mission-meta">
+  <span class="level level-{{ quiz.level | lower }}">{{ quiz.level }}</span>
+  <span class="kind-badge">💻 SQL-практикум</span>
+  <span class="muted" id="sql-progress" aria-live="polite"></span>
+</div>
+<h1>{{ quiz.title }}</h1>
+<p class="lead">{{ quiz.summary }}</p>
+<div class="note">
+  Запросы выполняются на учебной базе интернет-магазина (SQLite) — схема и данные справа. Каждый запуск идёт на
+  свежей копии базы, поэтому UPDATE и DELETE ничего не ломают: чтобы увидеть результат изменения, допиши после него SELECT.
+  <button class="btn-ghost" type="button" id="sql-theory">📖 Теория</button>
+</div>
+
+<div class="sql-layout">
+  <section class="sql-main">
+    <nav class="sql-tasks" id="sql-tasks" aria-label="Задания"></nav>
+    <article class="sql-task" id="sql-task"></article>
+
+    <div class="editor-box">
+      <textarea id="sql-code" spellcheck="false" aria-label="SQL-запрос"></textarea>
+      <div class="editor-toolbar">
+        <button class="btn-primary" type="button" id="sql-run">▶ Выполнить</button>
+        <button class="btn-primary sql-check-btn" type="button" id="sql-check">✓ Проверить</button>
+        <span class="spacer"></span>
+        <button class="btn-ghost" type="button" id="sql-hint">💡 Подсказка</button>
+        <button class="btn-ghost" type="button" id="sql-solution">🔑 Решение</button>
+      </div>
+      <p class="muted editor-keys">Ctrl+Enter — выполнить · Ctrl+Shift+Enter — проверить · Ctrl+Space — подсказки · Ctrl+/ — комментарий</p>
+    </div>
+    <div id="sql-output" aria-live="polite"></div>
+  </section>
+
+  <aside class="sql-schema" aria-label="База данных">
+    <h3>База магазина</h3>
+    {% for t in schema %}
+    <section class="sql-table">
+      <div class="sql-table-head">
+        <code class="sql-table-name">{{ t.name }}</code>
+        <span class="muted">{{ t.rows | length }} строк</span>
+      </div>
+      <ul class="sql-columns">
+        {% for c in t.columns %}
+        <li><code>{{ c.name }}</code> <span class="muted">{{ c.type | lower }}{% if c.pk %} · ключ{% endif %}{% if c.ref %} → {{ c.ref }}{% endif %}{% if not c.notnull and not c.pk %} · может быть NULL{% endif %}</span></li>
+        {% endfor %}
+      </ul>
+      <details class="sql-data">
+        <summary>Данные</summary>
+        <div class="sql-scroll">
+          <table class="sql-grid">
+            <thead><tr>{% for c in t.columns %}<th>{{ c.name }}</th>{% endfor %}</tr></thead>
+            <tbody>{% for row in t.rows %}<tr>{% for v in row %}{{ value(v) }}{% endfor %}</tr>{% endfor %}</tbody>
+          </table>
+        </div>
+      </details>
+    </section>
+    {% endfor %}
+    <p class="muted sql-schema-note">Внешние ключи (→) объявлены, но не проверяются — как на многих тестовых стендах.
+      <span class="sql-null">NULL</span> — значения нет, <span class="sql-empty">''</span> — пустая строка.</p>
+  </aside>
+</div>
+
+<nav class="pager">
+  <a href="{{ url_for('qa_index') }}">← Все тесты трека</a>
+  {% if next %}<a href="{{ url_for('qa_quiz', slug=next.slug) }}">{{ next.title }} →</a>{% endif %}
+</nav>
+<script type="application/json" id="sql-data">{{ {"slug": quiz.slug, "tasks": tasks, "solved": solved,
+  "pass_ratio": pass_ratio, "tables": tables} | tojson }}</script>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/sql/sql.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/hint/show-hint.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/hint/sql-hint.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/matchbrackets.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/comment/comment.min.js"></script>
+<script src="{{ url_for('static', filename='sql-lab.js') }}"></script>
+{% endblock %}

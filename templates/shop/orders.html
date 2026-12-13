@@ -1,0 +1,10 @@
+{% extends "shop/base.html" %}
+{% block title %}Мои заказы{% endblock %}
+{% block content %}
+<h1>Мои заказы</h1>
+<p id="orders-empty" hidden>Заказов пока нет</p>
+<table class="cart" id="orders-table" hidden>
+  <thead><tr><th>Номер</th><th>Товаров</th><th>Доставка</th><th>Сумма</th></tr></thead>
+  <tbody id="orders-lines"></tbody>
+</table>
+{% endblock %}

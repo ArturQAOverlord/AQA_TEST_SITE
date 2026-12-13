@@ -24,14 +24,22 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlparse
 
-from flask import Flask, Response, abort, jsonify, make_response, render_template, request, send_from_directory
+from flask import Flask, Response, abort, jsonify, make_response, render_template, request, send_from_directory, url_for
 from flask_sock import Sock
 from jinja2 import TemplateNotFound
 from markupsafe import Markup
 
+import api_shop
+from completions import completion_data
 from missions import CATEGORIES, MISSIONS, MISSIONS_BY_SLUG, TRACKS, TRACKS_BY_ID
-from qa_course import QUIZZES, QUIZZES_BY_SLUG, TOPICS_BY_ID, answer_text, check_answer
+from qa_course import AQA_QUIZZES, QUIZZES, QUIZZES_BY_SLUG, TOPICS_BY_ID
 from qa_theory import THEORY
+import locator_lab
+import code_lab
+import lab_db
+import regex_lab
+import review
+import sql_lab
 
 BASE_DIR = Path(__file__).resolve().parent
 # В Docker прогресс хранится в примонтированной папке (LAB_DATA_DIR), локально — рядом с app.py
@@ -39,6 +47,8 @@ DATA_DIR = Path(os.environ.get("LAB_DATA_DIR", BASE_DIR))
 PROGRESS_FILE = DATA_DIR / "progress.json"
 VERIFIED_FILE = DATA_DIR / "verified.json"
 QA_PROGRESS_FILE = DATA_DIR / "qa_progress.json"
+# Повторение ошибок: вопросы и задания, где ученик ошибся, со сроком следующего повторения (review.py)
+REVIEW_FILE = DATA_DIR / "review.json"
 # Видео последнего прогона каждой миссии: тест идёт в отдельном браузере, запись показывает, что он делал
 RUNS_DIR = DATA_DIR / "runs"
 # Тест трека Manual QA считается сданным от 80% верных ответов с первой попытки
@@ -87,6 +97,91 @@ def {func}(page: Page):
     # TODO: проверь поведение страницы по спецификации из задания.
     # На текущей версии страницы этот тест должен УПАСТЬ — значит, баг найден.
     # Убедиться, что тест падает именно из-за бага: python verify.py {slug}
+'''
+
+# API-миссии: тест без браузера, отдельный HTTP-клиент Playwright
+API_STARTER_TEMPLATE = '''import pytest
+from playwright.sync_api import APIRequestContext, Playwright
+
+
+@pytest.fixture
+def api(playwright: Playwright, base_url: str):
+    # HTTP-клиент без браузера: относительные пути считаются от base_url
+    context = playwright.request.new_context(base_url=base_url)
+    yield context
+    context.dispose()
+
+
+def {func}(api: APIRequestContext):
+    # Документация API и консоль для пробных запросов — справа, в песочнице.
+    # TODO: твои запросы и проверки
+    response = api.get({request})
+'''
+
+# С какого запроса начинается шаблон API-миссии; по умолчанию — один товар
+API_STARTER_REQUESTS = {
+    "api-query-params": '"/api/shop/products", params={"category": "books"}',
+    "api-pagination": '"/api/shop/products", params={"page": 1, "limit": 5}',
+}
+
+# Раздел Test Data & DB: тест ходит в ту же SQLite-базу, что и стенд
+DB_STARTER_TEMPLATE = '''import re
+import sqlite3
+import uuid
+
+import pytest
+from playwright.sync_api import Page, expect
+
+
+@pytest.fixture
+def db(page: Page):
+    # Путь к базе стенда отдаёт сам стенд; в настоящем проекте строка подключения приходит из конфигурации.
+    # isolation_level=None — каждый запрос сразу фиксируется (autocommit), commit() не нужен.
+    path = page.request.get("/api/db/info").json()["path"]
+    conn = sqlite3.connect(path, timeout=15, isolation_level=None)
+    conn.row_factory = sqlite3.Row  # строки как словари: row["email"]
+    yield conn
+    conn.close()
+
+
+def {func}(page: Page, db: sqlite3.Connection):
+    page.goto("/play/{slug}")
+
+    # TODO: твой код здесь
+'''
+
+# Финальный проект: тест работает с витриной /shop, статуса миссии на ней нет — всё проверяют твои expect()
+CAPSTONE_STARTER_TEMPLATE = '''import re
+
+import pytest
+from playwright.sync_api import Page, expect
+
+# Требования к магазину — /shop/spec. Каждый этап проверяется по своему файлу:
+# Page Object и фикстуры из прошлых этапов перенеси сюда.
+
+
+def {func}(page: Page):
+    page.goto("/shop")
+
+    # TODO: твой код здесь
+'''
+
+# Последний этап — целый набор тестов в одном файле: verify.py запускает файл целиком
+CAPSTONE_SUITE_TEMPLATE = '''import re
+
+import pytest
+from playwright.sync_api import Page, expect
+
+# Регрессионный набор перед релизом: сколько угодно тестов в этом файле.
+# verify.py запускает файл целиком на каждой версии магазина с багом — хотя бы один тест должен упасть.
+# Требования — /shop/spec.
+
+
+@pytest.mark.smoke
+def test_smoke_login(page: Page):
+    page.goto("/shop/login")
+
+    # TODO: твой код здесь
 '''
 
 STATUS_CHECK = 'expect(page.get_by_test_id("mission-status")).to_have_attribute("data-status", "success")'
@@ -199,16 +294,47 @@ def solution_path(mission) -> Path:
     return WEB_SOLUTIONS_DIR / f"{mission.func_name}.py"
 
 
-def qa_summary(qa_progress: dict) -> dict:
-    """Сколько тестов трека Manual QA сдано (лучший результат от QA_PASS_RATIO)."""
-    passed = [slug for slug, r in qa_progress.items()
-              if slug in QUIZZES_BY_SLUG and r["best"] >= QA_PASS_RATIO * r["total"]]
-    return {"passed": set(passed), "total": len(QUIZZES)}
+def suite_file(directory: Path, mission) -> Path | None:
+    """Файл набора тестов миссии-«сьюта» (финальный этап проекта): самый свежий <func_name>.py в папке."""
+    files = sorted(directory.rglob(f"{mission.func_name}.py"), key=lambda p: p.stat().st_mtime)
+    return files[-1] if files else None
+
+
+def suite_text(directory: Path, mission) -> str | None:
+    path = suite_file(directory, mission)
+    return path.read_text(encoding="utf-8") if path else None
+
+
+def qa_score(quiz, record: dict) -> tuple[int, int]:
+    """Результат теста трека: лучший балл, а у SQL-практикума — сколько заданий решено."""
+    if quiz.tasks:
+        return len(set(record.get("solved", {})) & {t.id for t in quiz.tasks}), len(quiz.tasks)
+    return record["best"], record["total"]
+
+
+def qa_summary(qa_progress: dict, quizzes: list = QUIZZES) -> dict:
+    """Сколько тестов трека сдано (результат от QA_PASS_RATIO): Manual QA по умолчанию или AQA_QUIZZES."""
+    slugs = {q.slug for q in quizzes}
+    scores = {slug: qa_score(QUIZZES_BY_SLUG[slug], r) for slug, r in qa_progress.items() if slug in slugs}
+    passed = {slug for slug, (done, total) in scores.items() if done >= QA_PASS_RATIO * total}
+    return {"passed": passed, "total": len(quizzes), "scores": scores}
+
+
+CODE_LABS = ("python", "ci")  # практикумы с кодом: страница qa/code.html, проверка — code_lab.check
+
+
+def quiz_track(quiz) -> tuple[list, str, str]:
+    """Трек теста: его список тестов, страница трека и название."""
+    if quiz in AQA_QUIZZES:
+        return AQA_QUIZZES, "aqa_index", "Теория AQA"
+    return QUIZZES, "qa_index", "Manual QA"
 
 
 def create_app() -> Flask:
     app = Flask(__name__)
     app.json.ensure_ascii = False
+    # Поля в JSON — в том порядке, в каком их собрал код (как в справочнике API), а не по алфавиту
+    app.json.sort_keys = False
     sock = Sock(app)
 
     mutant_slug, _, mutant_name = os.environ.get("LAB_MUTANT", "").partition(":")
@@ -231,6 +357,15 @@ def create_app() -> Flask:
 
     def mutant_for(slug):
         return mutant_name if slug == mutant_slug else None
+
+    def capstone_mutant():
+        """Баг витрины /shop: его включает мутант любой миссии финального проекта."""
+        return mutant_name if mutant_slug.startswith("capstone-") else None
+
+    # Учебный API магазина; пока идёт прогон API-миссии из редактора, запросы теста пишутся в api_logs[slug]
+    api_logs: dict[str, list] = {}
+    api_shop.register(app, mutant_for, api_logs, capstone_mutant)
+    lab_db.register(app, mutant_for, DATA_DIR / "lab.sqlite")
 
     def is_reference():
         return bool(request.headers.get("X-Lab-Reference"))
@@ -269,7 +404,9 @@ def create_app() -> Flask:
 
     @app.context_processor
     def inject_globals():
-        return {"missions_by_slug": MISSIONS_BY_SLUG, "tracks": TRACKS}
+        # review_due — сколько пора повторить: число в пункте «Повторение» верхнего меню
+        due = sum(review.is_due(r, review.today()) for r in read_json(REVIEW_FILE).values())
+        return {"missions_by_slug": MISSIONS_BY_SLUG, "tracks": TRACKS, "review_due": due}
 
     @app.after_request
     def mark_lab(resp):
@@ -284,7 +421,9 @@ def create_app() -> Flask:
         groups = [(c, [m for m in MISSIONS if m.category == c.id]) for c in CATEGORIES]
         return render_template("index.html", groups=groups, progress=progress,
                                verified=read_json(VERIFIED_FILE), total=len(MISSIONS),
-                               qa=qa_summary(read_json(QA_PROGRESS_FILE)))
+                               qa=qa_summary(read_json(QA_PROGRESS_FILE)),
+                               aqa=qa_summary(read_json(QA_PROGRESS_FILE), AQA_QUIZZES),
+                               locator_ids=[level["id"] for level in locator_lab.load()["levels"]])
 
     # ---------- трек Manual QA ----------
 
@@ -294,19 +433,46 @@ def create_app() -> Flask:
         return render_template("qa/index.html", quizzes=QUIZZES, topics=TOPICS_BY_ID,
                                results=qa_progress, qa=qa_summary(qa_progress), pass_ratio=QA_PASS_RATIO)
 
+    @app.get("/aqa")
+    def aqa_index():
+        # Тот же движок тестов, что у Manual QA, свой список и своя страница
+        qa_progress = read_json(QA_PROGRESS_FILE)
+        return render_template("qa/aqa.html", quizzes=AQA_QUIZZES, topics=TOPICS_BY_ID,
+                               results=qa_progress, qa=qa_summary(qa_progress, AQA_QUIZZES), pass_ratio=QA_PASS_RATIO)
+
     @app.get("/qa/<slug>")
     def qa_quiz(slug):
         quiz = QUIZZES_BY_SLUG.get(slug) or abort(404)
-        idx = QUIZZES.index(quiz)
+        track, track_endpoint, track_title = quiz_track(quiz)
+        idx = track.index(quiz)
+        record = read_json(QA_PROGRESS_FILE).get(slug)
+        common = dict(quiz=quiz, topic=TOPICS_BY_ID[quiz.topic], pass_ratio=QA_PASS_RATIO, position=idx + 1,
+                      total=len(track), next=track[idx + 1] if idx + 1 < len(track) else None,
+                      track_url=url_for(track_endpoint), track_title=track_title)
+        if quiz.lab in CODE_LABS:
+            # Задания без эталонов и параметров проверки
+            tasks = [t.public() for t in quiz.tasks]
+            solved = [t["id"] for t in tasks if t["id"] in (record or {}).get("solved", {})]
+            return render_template("qa/code.html", **common, tasks=tasks, solved=solved)
+        if quiz.lab == "regex":
+            # На страницу уходят видимые данные заданий — без эталонов и скрытых проверок
+            tasks = [{"id": t.id, "title": t.title, "text": t.text, "hint": t.hint, "kind": t.kind,
+                      "good": list(t.good), "bad": list(t.bad), "sample": t.sample} for t in quiz.tasks]
+            solved = [t["id"] for t in tasks if t["id"] in (record or {}).get("solved", {})]
+            return render_template("qa/regex.html", **common, tasks=tasks, solved=solved)
+        if quiz.tasks:
+            # На страницу уходят задания без эталонных решений
+            tasks = [{"id": t.id, "title": t.title, "text": t.text, "hint": t.hint, "dml": bool(t.check)}
+                     for t in quiz.tasks]
+            solved = [t["id"] for t in tasks if t["id"] in (record or {}).get("solved", {})]
+            schema = sql_lab.schema()
+            # Таблицы и столбцы — для подсказок в редакторе запроса
+            tables = {t["name"]: [c["name"] for c in t["columns"]] for t in schema}
+            return render_template("qa/sql.html", **common, tasks=tasks, solved=solved, schema=schema, tables=tables)
         # На страницу уходят вопросы без правильных ответов
         questions = [{"id": q.id, "kind": q.kind, "text": q.text, "options": list(q.options),
                       "placeholder": q.placeholder} for q in quiz.questions]
-        return render_template(
-            "qa/quiz.html", quiz=quiz, topic=TOPICS_BY_ID[quiz.topic], questions=questions,
-            result=read_json(QA_PROGRESS_FILE).get(slug), pass_ratio=QA_PASS_RATIO,
-            position=idx + 1, total=len(QUIZZES),
-            next=QUIZZES[idx + 1] if idx + 1 < len(QUIZZES) else None,
-        )
+        return render_template("qa/quiz.html", **common, questions=questions, result=record)
 
     @app.get("/qa/lab/<name>")
     def qa_lab(name):
@@ -325,22 +491,151 @@ def create_app() -> Flask:
     def cheatsheet():
         return render_template("cheatsheet.html")
 
+    # ---------- собеседование и повторение ошибок (review.py) ----------
+
+    def update_review(change):
+        """Изменение списка повторения; запросы эталонных тестов (X-Lab-Reference) его не трогают."""
+        if is_reference():
+            return
+        with _file_lock:
+            data = read_json(REVIEW_FILE)
+            change(data)
+            write_json(REVIEW_FILE, data)
+
+    def review_lab_task(slug, task_id, ok):
+        """Задание практикума: ошибка — в повторение; решение в срок — следующий интервал."""
+        key = review.task_key(slug, task_id)
+
+        def change(data):
+            if not ok:
+                review.add_mistake(data, key, review.today())
+            elif key in data and review.is_due(data[key], review.today()):
+                review.record_answer(data, key, True, review.today())
+        update_review(change)
+
+    @app.get("/interview")
+    def interview_page():
+        return render_template("qa/interview.html", sizes=review.INTERVIEW_SIZES,
+                               seconds=review.INTERVIEW_SECONDS_PER_QUESTION,
+                               pool={track: sum(len(q.questions) for q in review.interview_pool(track))
+                                     for track in review.INTERVIEW_TRACKS})
+
+    @app.get("/api/interview/questions")
+    def interview_questions():
+        track = request.args.get("track", "all")
+        count = request.args.get("count", type=int)
+        if track not in review.INTERVIEW_TRACKS or count not in review.INTERVIEW_SIZES:
+            abort(400)
+        # Вопросы без ответов и объяснений: всё это приходит только в итоге
+        questions = [review.public_question(q) for q in review.pick_questions(track, count)]
+        return jsonify(questions=questions, seconds=count * review.INTERVIEW_SECONDS_PER_QUESTION)
+
+    @app.post("/api/interview/finish")
+    def interview_finish():
+        data = request.get_json(silent=True)
+        answers = data.get("answers") if isinstance(data, dict) else None
+        if not isinstance(answers, list) or not 1 <= len(answers) <= max(review.INTERVIEW_SIZES):
+            abort(400)
+        qids = [a.get("qid") if isinstance(a, dict) else None for a in answers]
+        if any(qid not in review.QUESTIONS_BY_ID for qid in qids) or len(set(qids)) != len(qids):
+            abort(400)
+        for a in answers:
+            value = a.get("answer")
+            if not (value is None or isinstance(value, (int, str, list))) or len(str(value)) > 500:
+                abort(400)
+        result = review.grade_interview(answers)
+
+        def change(store):
+            for item in result["items"]:
+                if not item["correct"]:
+                    review.add_mistake(store, review.question_key(item["id"]), review.today())
+        update_review(change)
+        return jsonify(result)
+
+    @app.get("/review")
+    def review_page():
+        return render_template("qa/review.html", **review.overview(read_json(REVIEW_FILE), review.today()))
+
+    @app.post("/api/review/answer")
+    def review_answer():
+        data = request.get_json(silent=True) or {}
+        key = data.get("key")
+        store = read_json(REVIEW_FILE)
+        if not isinstance(key, str) or not key.startswith("q:") or key not in store:
+            abort(404)
+        question = review.QUESTIONS_BY_ID.get(key[2:]) or abort(404)
+        if not review.is_due(store[key], review.today()):
+            return jsonify(error="Срок повторения этого вопроса ещё не наступил"), 409
+        result = review.verdict(question, data.get("answer"))
+        if is_reference():
+            return jsonify(**result, learned=False, due=store[key]["due"])
+        with _file_lock:
+            store = read_json(REVIEW_FILE)
+            record = review.record_answer(store, key, result["correct"], review.today()) if key in store else None
+            write_json(REVIEW_FILE, store)
+        return jsonify(**result, learned=record is None, due=record["due"] if record else None)
+
+    @app.get("/locators")
+    def locators():
+        # Прогресс тренажёра хранится в localStorage браузера, на сервере — только уровни
+        return render_template("locators.html", **locator_lab.load())
+
+    # ---------- витрина учебного магазина (финальный проект) ----------
+
+    def shop_page(template, page, **ctx):
+        return render_template(f"shop/{template}.html", page=page, bug=capstone_mutant(), **ctx)
+
+    @app.get("/shop")
+    def shop_catalog():
+        return shop_page("catalog", "catalog")
+
+    @app.get("/shop/login")
+    def shop_login():
+        return shop_page("login", "login")
+
+    @app.get("/shop/cart")
+    def shop_cart_page():
+        return shop_page("cart", "cart")
+
+    @app.get("/shop/checkout")
+    def shop_checkout_page():
+        return shop_page("checkout", "checkout")
+
+    @app.get("/shop/orders")
+    def shop_orders_page():
+        return shop_page("orders", "orders")
+
+    @app.get("/shop/orders/<int:order_id>")
+    def shop_order_page(order_id):
+        return shop_page("order", "order", order_id=order_id)
+
+    @app.get("/shop/spec")
+    def shop_spec():
+        return shop_page("spec", "spec")
+
     @app.get("/missions/<slug>")
     def mission_page(slug):
         mission = get_mission(slug)
         idx = MISSIONS.index(mission)
-        template = BUG_STARTER_TEMPLATE if mission.kind == "bug" else STARTER_TEMPLATE
+        template = (BUG_STARTER_TEMPLATE if mission.kind == "bug"
+                    else CAPSTONE_SUITE_TEMPLATE if mission.suite
+                    else CAPSTONE_STARTER_TEMPLATE if mission.category == "capstone"
+                    else DB_STARTER_TEMPLATE if mission.category == "data"
+                    else STARTER_TEMPLATE if mission.browser else API_STARTER_TEMPLATE)
         in_tracks = [
             (t, t.slugs.index(slug), MISSIONS_BY_SLUG.get(t.slugs[t.slugs.index(slug) + 1])
              if t.slugs.index(slug) + 1 < len(t.slugs) else None)
             for t in TRACKS if slug in t.slugs
         ]
-        starter = template.format(func=mission.func_name, slug=slug, check=STATUS_CHECK)
+        starter = template.format(func=mission.func_name, slug=slug, check=STATUS_CHECK,
+                                  request=API_STARTER_REQUESTS.get(slug, '"/api/shop/products/1"'))
         saved = solution_path(mission)
         # В редактор — сохранённый файл; иначе последнее решение из exercises/ (чтобы
         # «Запустить» не затёр его шаблоном); иначе стартовый шаблон.
         if saved.exists():
             editor_code = saved.read_text(encoding="utf-8")
+        elif mission.suite:
+            editor_code = suite_text(EXERCISES_DIR, mission) or starter
         else:
             editor_code = load_solutions(EXERCISES_DIR, expand_helper=False,
                                          with_imports=True).get(mission.func_name, starter)
@@ -355,8 +650,10 @@ def create_app() -> Flask:
             editor_path=saved.relative_to(BASE_DIR).as_posix(),
             editor_saved=saved.exists(),
             headless_only=HEADLESS_ONLY,
-            solution=load_solutions().get(mission.func_name),
-            user_solution=load_solutions(EXERCISES_DIR, expand_helper=False).get(mission.func_name),
+            solution=suite_text(SOLUTIONS_DIR, mission) if mission.suite else load_solutions().get(mission.func_name),
+            user_solution=(suite_text(EXERCISES_DIR, mission) if mission.suite
+                           else load_solutions(EXERCISES_DIR, expand_helper=False).get(mission.func_name)),
+            preview_url=url_for("shop_catalog") if mission.category == "capstone" else None,
             solved_at=read_json(PROGRESS_FILE).get(slug),
             verification=read_json(VERIFIED_FILE).get(slug),
             in_tracks=in_tracks,
@@ -392,8 +689,8 @@ def create_app() -> Flask:
     @app.post("/api/progress/<slug>")
     def progress_mark(slug):
         mission = get_mission(slug)
-        # Миссии «найди баг» и «почини тест» засчитывает только verify.py
-        if is_reference() or mutant_slug or mission.kind != "normal":
+        # Миссии «найди баг», «почини тест» и миссии на assertions засчитывает только verify.py
+        if is_reference() or mutant_slug or mission.verify_only:
             return jsonify(ok=True, counted=False)
         mark_solved(slug)
         return jsonify(ok=True, counted=True)
@@ -404,6 +701,7 @@ def create_app() -> Flask:
             write_json(PROGRESS_FILE, {})
             write_json(VERIFIED_FILE, {})
             write_json(QA_PROGRESS_FILE, {})
+            write_json(REVIEW_FILE, {})
         parts.clear()
         return jsonify(ok=True)
 
@@ -414,13 +712,10 @@ def create_app() -> Flask:
         quiz = QUIZZES_BY_SLUG.get(slug) or abort(404)
         data = request.get_json(silent=True) or {}
         question = next((q for q in quiz.questions if q.id == data.get("qid")), None) or abort(404)
-        return jsonify(
-            correct=check_answer(question, data.get("answer")),
-            correct_ids=sorted(question.answer) if question.kind == "multi"
-            else [question.answer] if question.kind == "single" else [],
-            answer=answer_text(question),
-            explanation=question.explanation,
-        )
+        result = review.verdict(question, data.get("answer"))
+        if not result["correct"]:
+            update_review(lambda store: review.add_mistake(store, review.question_key(question.id), review.today()))
+        return jsonify(result)
 
     @app.get("/api/qa/<slug>/theory")
     def qa_theory(slug):
@@ -434,7 +729,9 @@ def create_app() -> Flask:
 
     @app.post("/api/qa/<slug>/result")
     def qa_result(slug):
-        quiz = QUIZZES_BY_SLUG.get(slug) or abort(404)
+        quiz = QUIZZES_BY_SLUG.get(slug)
+        if quiz is None or quiz.tasks:  # практикум засчитывается по решённым заданиям, а не баллом
+            abort(404)
         data = request.get_json(silent=True) or {}
         score, total = data.get("score"), len(quiz.questions)
         if not isinstance(score, int) or not 0 <= score <= total:
@@ -454,6 +751,118 @@ def create_app() -> Flask:
             write_json(QA_PROGRESS_FILE, results)
         return jsonify(best=results[slug]["best"], total=total, saved=True)
 
+    # ---------- практикумы с заданиями: решённое задание идёт в зачёт ----------
+
+    def lab_task(lab, slug, task_id):
+        quiz = QUIZZES_BY_SLUG.get(slug)
+        item = next((t for t in quiz.tasks if t.id == task_id), None) if quiz and quiz.lab == lab else None
+        return item or abort(404)
+
+    def save_solved(slug, task_id):
+        if is_reference():
+            return
+        with _file_lock:
+            results = read_json(QA_PROGRESS_FILE)
+            # Запись старого формата (когда здесь был тест с вопросами) заменяется
+            record = results.get(slug) if "solved" in results.get(slug, {}) else {"solved": {}}
+            now = datetime.now().isoformat(timespec="seconds")
+            record["solved"].setdefault(task_id, now)
+            record["at"] = now
+            results[slug] = record
+            write_json(QA_PROGRESS_FILE, results)
+
+    # ---------- SQL-практикумы: запросы выполняются на свежей учебной базе в памяти ----------
+
+    def sql_task(slug, task_id):
+        return lab_task("sql", slug, task_id)
+
+    def read_sql():
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict) or not isinstance(data.get("sql"), str):
+            abort(400)
+        if len(data["sql"]) > sql_lab.MAX_SQL_SIZE:
+            abort(413)
+        return data["sql"]
+
+    @app.post("/api/sql/run")
+    def sql_run():
+        try:
+            return jsonify(ok=True, **sql_lab.run(read_sql()))
+        except sql_lab.SqlError as e:
+            return jsonify(ok=False, error=str(e))
+
+    @app.post("/api/sql/<slug>/<task_id>/check")
+    def sql_check(slug, task_id):
+        item = sql_task(slug, task_id)
+        verdict = sql_lab.check(item, read_sql())
+        if verdict["ok"]:
+            save_solved(slug, task_id)
+        review_lab_task(slug, task_id, verdict["ok"])
+        return jsonify(verdict)
+
+    @app.get("/api/sql/<slug>/<task_id>/solution")
+    def sql_solution(slug, task_id):
+        return jsonify(solution=sql_task(slug, task_id).solution)
+
+    # ---------- регекс-практикум: паттерн выполняется в отдельном процессе с таймаутом ----------
+
+    def read_pattern():
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict) or not isinstance(data.get("pattern"), str)                 or not isinstance(data.get("replacement", ""), str):
+            abort(400)
+        return data["pattern"], data.get("replacement")
+
+    @app.post("/api/regex/<slug>/<task_id>/run")
+    def regex_run(slug, task_id):
+        item = lab_task("regex", slug, task_id)
+        try:
+            return jsonify(ok=True, results=regex_lab.run(item, *read_pattern()))
+        except regex_lab.RegexError as e:
+            return jsonify(ok=False, error=str(e))
+
+    @app.post("/api/regex/<slug>/<task_id>/check")
+    def regex_check(slug, task_id):
+        item = lab_task("regex", slug, task_id)
+        verdict = regex_lab.check(item, *read_pattern())
+        if verdict["ok"]:
+            save_solved(slug, task_id)
+        review_lab_task(slug, task_id, verdict["ok"])
+        return jsonify(verdict)
+
+    @app.get("/api/regex/<slug>/<task_id>/solution")
+    def regex_solution(slug, task_id):
+        item = lab_task("regex", slug, task_id)
+        return jsonify(pattern=item.solution, replacement=item.replacement if item.kind == "replace" else None)
+
+    # ---------- практикумы с кодом (Python, CI): проверка в code_lab.py ----------
+
+    def code_task(slug, task_id):
+        quiz = QUIZZES_BY_SLUG.get(slug)
+        if quiz is None or quiz.lab not in CODE_LABS:
+            abort(404)
+        return quiz, lab_task(quiz.lab, slug, task_id)
+
+    @app.post("/api/code/<slug>/<task_id>/check")
+    def code_check(slug, task_id):
+        quiz, item = code_task(slug, task_id)
+        # Python-практикум выполняет код ученика — та же защита, что у запуска тестов из редактора
+        if quiz.lab == "python" and (forbidden := runner_forbidden()):
+            return forbidden
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict) or not isinstance(data.get("answer"), str):
+            abort(400)
+        if len(data["answer"]) > code_lab.MAX_ANSWER_SIZE:
+            abort(413)
+        verdict = code_lab.check(item, data["answer"])
+        if verdict["ok"]:
+            save_solved(slug, task_id)
+        review_lab_task(slug, task_id, verdict["ok"])
+        return jsonify(verdict)
+
+    @app.get("/api/code/<slug>/<task_id>/solution")
+    def code_solution(slug, task_id):
+        return jsonify(solution=code_task(slug, task_id)[1].solution)
+
     # --- стенд «найди ответ в DevTools» ---
 
     @app.get("/api/qa-lab/profile")
@@ -471,7 +880,7 @@ def create_app() -> Flask:
     @app.post("/api/parts/<slug>")
     def parts_mark(slug):
         """Миссии из нескольких тестов (параметризация): засчитываются, когда покрыты все части."""
-        get_mission(slug)
+        mission = get_mission(slug)
         data = request.get_json(force=True, silent=True) or {}
         try:
             total = int(data["total"])
@@ -480,7 +889,7 @@ def create_app() -> Flask:
         covered = parts.setdefault((slug, is_reference()), set())
         covered.add(str(data.get("part")))
         complete = len(covered) >= total
-        if complete and not is_reference() and not mutant_slug:
+        if complete and not is_reference() and not mutant_slug and not mission.verify_only:
             mark_solved(slug)
         return jsonify(covered=sorted(covered), total=int(data["total"]), complete=complete)
 
@@ -504,6 +913,14 @@ def create_app() -> Flask:
         if len(data["code"]) > MAX_CODE_SIZE:
             abort(413)
         return data
+
+    @app.get("/api/completions")
+    def completions():
+        # Словарь меняется только вместе с версией Playwright — браузер перепроверяет его по ETag
+        resp = jsonify(completion_data())
+        resp.add_etag()
+        resp.cache_control.no_cache = True
+        return resp.make_conditional(request)
 
     @app.put("/api/solution/<slug>")
     def solution_save(slug):
@@ -538,6 +955,8 @@ def create_app() -> Flask:
             shutil.rmtree(videos, ignore_errors=True)
             cmd += ["--video", "on", "--output", str(videos)]
             token = secrets.token_hex(16)
+            if mission.category == "api":
+                api_logs[slug] = []
             with live_changed:
                 live_runs[slug] = {"token": token, "frame": None, "seq": 0, "done": False}
                 live_changed.notify_all()
@@ -557,8 +976,10 @@ def create_app() -> Flask:
                 path=path.relative_to(BASE_DIR).as_posix(),
                 solved=slug in read_json(PROGRESS_FILE),
                 videos=run_videos(slug),
+                api_log=api_logs.get(slug),
             )
         finally:
+            api_logs.pop(slug, None)
             with live_changed:
                 if slug in live_runs:
                     live_runs[slug]["done"] = True

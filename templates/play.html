@@ -12,7 +12,7 @@
     {% block content %}{% endblock %}
   </main>
   <footer class="lab-footer">
-    <div id="mission-status" data-testid="mission-status" data-status="pending" aria-live="polite">{% if mission.kind == "bug" %}🔍 Миссия «найди баг»: тест должен упасть здесь — проверка через verify.py{% else %}⏳ Ожидание: выполни задание{% endif %}</div>
+    <div id="mission-status" data-testid="mission-status" data-status="pending" aria-live="polite">{% block status_text %}{% if mission.kind == "bug" %}🔍 Миссия «найди баг»: тест должен упасть здесь — проверка через verify.py{% else %}⏳ Ожидание: выполни задание{% endif %}{% endblock %}</div>
   </footer>
   {% if mutant %}<script>window.LAB_MUTANT = {{ mutant | tojson }};</script>{% endif %}
   <script src="{{ url_for('static', filename='play.js') }}"></script>

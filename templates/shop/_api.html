@@ -1,0 +1,19 @@
+<h3>API витрины</h3>
+<p>Те же данные, что на страницах: каталог, корзина и заказы живут в копии магазина, привязанной к cookie
+  <code>lab_shop</code>. Поэтому из теста ходи в API через <code>page.request</code> (или <code>context.request</code>) —
+  они делят cookie с браузером. Отдельный <code>playwright.request.new_context()</code> получит другую, пустую копию.</p>
+<p>Все запросы, кроме входа и каталога, — с заголовком <code>Authorization: Bearer &lt;токен&gt;</code>.
+  Страницы хранят токен в <code>localStorage["shop-token"]</code>.</p>
+<table>
+  <tr><th>Запрос</th><th>Что делает</th></tr>
+  <tr><td><code>POST /api/shop/auth</code></td><td><code>{"username", "password"}</code> → <code>{"access_token"}</code></td></tr>
+  <tr><td><code>GET /api/shop/products</code></td><td><code>?q=&amp;category=&amp;limit=1..50</code> → <code>{"items", "total"}</code></td></tr>
+  <tr><td><code>POST /api/shop/products</code></td><td><code>{"name", "price", "category"}</code> → 201, товар с <code>id</code></td></tr>
+  <tr><td><code>DELETE /api/shop/products/&lt;id&gt;</code></td><td>→ 204</td></tr>
+  <tr><td><code>GET /api/shop/cart</code></td><td><code>{"items", "count", "subtotal", "discount", "total", "delivery"}</code></td></tr>
+  <tr><td><code>POST /api/shop/cart/items</code></td><td><code>{"product_id", "qty"}</code> — положить в корзину</td></tr>
+  <tr><td><code>PATCH</code> / <code>DELETE /api/shop/cart/items/&lt;product_id&gt;</code></td><td>изменить количество <code>{"qty"}</code> / убрать строку</td></tr>
+  <tr><td><code>POST /api/shop/cart/promo</code></td><td><code>{"code"}</code> — применить промокод</td></tr>
+  <tr><td><code>POST /api/shop/checkout</code></td><td><code>{"name", "email", "phone", "address", "delivery": "courier"|"pickup"}</code> → 201, заказ</td></tr>
+  <tr><td><code>GET /api/shop/purchases</code>, <code>/purchases/&lt;id&gt;</code></td><td>заказы: <code>number</code>, <code>items</code>, <code>delivery_cost</code>, <code>total</code>, <code>customer</code></td></tr>
+</table>

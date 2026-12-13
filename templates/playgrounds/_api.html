@@ -1,0 +1,163 @@
+{% extends "play.html" %}
+{# Общая песочница API-миссий: справочник учебного API и консоль для пробных запросов.
+   Миссия задаёт brief, hint и presets — JSON-список готовых запросов для кнопок над консолью. #}
+
+{% block head %}
+<style>
+  .api-docs table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+  .api-docs td { border-top: 1px solid #dde2ec; padding: 6px 8px; vertical-align: top; }
+  .api-docs td:first-child { white-space: nowrap; }
+  .api-docs code { font-size: 12.5px; }
+  .method { font-weight: 700; font-family: Consolas, monospace; }
+  .method.get { color: #1a7f37; } .method.post { color: #9a6700; } .method.patch { color: #0969da; } .method.delete { color: #cf222e; }
+  .lock { color: #9a6700; }
+  .api-console { margin-top: 16px; }
+  .api-presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .api-presets button { font-size: 12.5px; }
+  .api-line { display: flex; gap: 8px; align-items: center; }
+  .api-line input { flex: 1; min-width: 0; font-family: Consolas, monospace; }
+  .api-console textarea, .api-console input { font-family: Consolas, monospace; }
+  .api-console .field input, .api-console .field textarea { width: 100%; }
+  .api-status { font-weight: 700; margin: 10px 0 4px; }
+  .api-status.ok { color: #1a7f37; } .api-status.fail { color: #cf222e; }
+  .api-body { background: #0f1218; color: #e6e9ef; padding: 10px 12px; border-radius: 8px; overflow: auto; max-height: 320px;
+              font: 12.5px/1.45 Consolas, monospace; white-space: pre-wrap; word-break: break-word; }
+  .api-headers { font: 12.5px Consolas, monospace; color: #6b7385; margin: 0 0 6px; }
+</style>
+{% endblock %}
+
+{% block status_text %}📡 API-миссия: тест работает без браузера, засчитывает её проверка мутантами на странице миссии{% endblock %}
+
+{% block content %}
+<section class="panel api-docs">
+  <h2>Учебный API магазина</h2>
+  <p class="muted">Адрес — этот же сайт, пути начинаются с <code>/api/shop/</code>. У каждого клиента своя копия магазина
+    (cookie <code>lab_shop</code>), поэтому тест всегда начинает с чистого каталога из 23 товаров, а тесты не мешают друг
+    другу. Логин для токена: <code>student</code> / <code>playwright123</code>. 🔒 — нужен заголовок
+    <code>Authorization: Bearer &lt;токен&gt;</code>, без него — 401.</p>
+  <table>
+    <tr><td><span class="method post">POST</span> <code>/api/shop/auth</code></td>
+      <td>Тело <code>{"username", "password"}</code> → 200 <code>{"access_token", "token_type": "Bearer", "expires_in"}</code>; неверные данные → 401</td></tr>
+    <tr><td><span class="method get">GET</span> <code>/api/shop/me</code> <span class="lock">🔒</span></td>
+      <td>200 <code>{"username", "role"}</code>; без токена или с чужим → 401</td></tr>
+    <tr><td><span class="method get">GET</span> <code>/api/shop/products</code></td>
+      <td>Параметры: <code>category</code> (books, electronics, home), <code>q</code> — часть названия без учёта регистра,
+        <code>page</code> — с 1, <code>limit</code> — от 1 до 50, по умолчанию 10.
+        → 200 <code>{"items": [...], "total", "page", "limit"}</code>: <code>items</code> — товары страницы
+        (поля как у <code>/products/{id}</code>) по возрастанию id, <code>total</code> — сколько всего подошло под
+        фильтр на всех страницах</td></tr>
+    <tr><td><span class="method get">GET</span> <code>/api/shop/products/{id}</code></td>
+      <td>200 — товар <code>{"id": int, "name": str, "price": int, "category": str, "in_stock": bool}</code>;
+        нет такого → 404 <code>{"error"}</code></td></tr>
+    <tr><td><span class="method post">POST</span> <code>/api/shop/products</code> <span class="lock">🔒</span></td>
+      <td>Тело <code>{"name", "price", "category", "in_stock"?}</code> → 201, товар и заголовок <code>Location</code>;
+        неверные данные → 422 <code>{"errors": {"поле": "сообщение"}}</code></td></tr>
+    <tr><td><span class="method patch">PATCH</span> <code>/api/shop/products/{id}</code> <span class="lock">🔒</span></td>
+      <td>Любые из полей товара → 200, обновлённый товар; 404; 422</td></tr>
+    <tr><td><span class="method delete">DELETE</span> <code>/api/shop/products/{id}</code> <span class="lock">🔒</span></td>
+      <td>204 без тела; нет такого → 404</td></tr>
+    <tr><td><span class="method post">POST</span> <code>/api/shop/orders</code> <span class="lock">🔒</span></td>
+      <td>Тело <code>{"product_id", "qty"}</code>, необязательный заголовок <code>Idempotency-Key</code> → 201 заказ
+        <code>{"id", "product_id", "qty", "total", "status"}</code>. Повтор с тем же ключом и телом → 200 и тот же заказ;
+        тот же ключ с другим телом → 409</td></tr>
+    <tr><td><span class="method get">GET</span> <code>/api/shop/orders</code> <span class="lock">🔒</span></td>
+      <td>200 — список заказов</td></tr>
+  </table>
+</section>
+
+<section class="panel api-console" aria-labelledby="api-console-title">
+  <h3 id="api-console-title">Попробовать запрос</h3>
+  <p class="muted">Запросы отсюда идут в копию магазина этого браузера — тест работает со своей, чистой.</p>
+  <div class="api-presets" id="api-presets" aria-label="Готовые запросы"></div>
+  <div class="api-line">
+    <select id="api-method" aria-label="Метод">
+      <option>GET</option><option>POST</option><option>PATCH</option><option>DELETE</option>
+    </select>
+    <input id="api-path" aria-label="Путь" value="/api/shop/products/1" spellcheck="false">
+    <button type="button" id="api-send">Отправить</button>
+  </div>
+  <div class="field"><label for="api-auth">Authorization</label>
+    <input id="api-auth" placeholder="Bearer <токен> — заполнится сам после /api/shop/auth" spellcheck="false"></div>
+  <div class="field"><label for="api-key">Idempotency-Key</label><input id="api-key" spellcheck="false"></div>
+  <div class="field"><label for="api-body">Тело (JSON)</label><textarea id="api-body" rows="4" spellcheck="false"></textarea></div>
+  <div id="api-response" aria-live="polite"></div>
+</section>
+<script type="application/json" id="api-preset-data">{% block presets %}[]{% endblock %}</script>
+{% endblock %}
+
+{% block script %}
+<script>
+  (function () {
+    const $ = id => document.getElementById(id);
+    const presets = JSON.parse($('api-preset-data').textContent);
+    const out = $('api-response');
+
+    function el(tag, cls, text) {
+      const node = document.createElement(tag);
+      if (cls) node.className = cls;
+      if (text !== undefined) node.textContent = text;
+      return node;
+    }
+
+    presets.forEach(p => {
+      const btn = el('button', '', p.label);
+      btn.type = 'button';
+      btn.addEventListener('click', () => {
+        $('api-method').value = p.method;
+        $('api-path').value = p.path;
+        $('api-body').value = p.body ? JSON.stringify(p.body, null, 2) : '';
+        $('api-key').value = p.key || '';
+      });
+      $('api-presets').appendChild(btn);
+    });
+
+    async function send() {
+      const method = $('api-method').value;
+      const path = $('api-path').value.trim();
+      if (!path.startsWith('/api/shop/')) {
+        out.replaceChildren(el('p', 'api-status fail', 'Путь должен начинаться с /api/shop/'));
+        return;
+      }
+      const headers = { 'X-Lab-Console': '1' };
+      if ($('api-auth').value.trim()) headers.Authorization = $('api-auth').value.trim();
+      if ($('api-key').value.trim()) headers['Idempotency-Key'] = $('api-key').value.trim();
+      const raw = $('api-body').value.trim();
+      const init = { method, headers };
+      if (raw && method !== 'GET') {
+        try { JSON.parse(raw); } catch (e) {
+          out.replaceChildren(el('p', 'api-status fail', 'Тело — не JSON: ' + e.message));
+          return;
+        }
+        headers['Content-Type'] = 'application/json';
+        init.body = raw;
+      }
+      const started = performance.now();
+      let response, text;
+      try {
+        response = await fetch(path, init);
+        text = await response.text();
+      } catch (e) {
+        out.replaceChildren(el('p', 'api-status fail', 'Запрос не дошёл: ' + e.message));
+        return;
+      }
+      const ms = Math.round(performance.now() - started);
+      let pretty = text;
+      try {
+        const data = JSON.parse(text);
+        pretty = JSON.stringify(data, null, 2);
+        // Удобство консоли: полученный токен сразу подставляется в заголовок
+        if (path === '/api/shop/auth' && data && data.access_token) $('api-auth').value = 'Bearer ' + data.access_token;
+      } catch { /* не JSON — показываем как есть */ }
+      const shown = ['content-type', 'location', 'www-authenticate']
+        .filter(h => response.headers.get(h)).map(h => `${h}: ${response.headers.get(h)}`).join('\n');
+      out.replaceChildren(
+        el('p', `api-status ${response.ok ? 'ok' : 'fail'}`, `${response.status} ${response.statusText} · ${ms} мс`),
+        el('pre', 'api-headers', shown),
+        el('pre', 'api-body', pretty || '(пустое тело)'));
+    }
+
+    $('api-send').addEventListener('click', send);
+    $('api-path').addEventListener('keydown', e => { if (e.key === 'Enter') send(); });
+  })();
+</script>
+{% endblock %}

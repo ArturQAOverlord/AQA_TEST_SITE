@@ -1,0 +1,771 @@
+{
+  "topics": [
+    {"id": "css-basics", "title": "CSS: теги, классы, id"},
+    {"id": "css-attrs", "title": "CSS: атрибуты"},
+    {"id": "css-relations", "title": "CSS: потомки и соседи"},
+    {"id": "css-pseudo", "title": "CSS: псевдоклассы"},
+    {"id": "xpath-paths", "title": "XPath: пути, атрибуты, индексы"},
+    {"id": "xpath-functions", "title": "XPath: функции"},
+    {"id": "xpath-axes", "title": "XPath: оси"},
+    {"id": "qa", "title": "Практика QA"}
+  ],
+  "levels": [
+    {
+      "id": "css-tag",
+      "topic": "css-basics",
+      "title": "Тег",
+      "task": "Выберите все абзацы — элементы <code>&lt;p&gt;</code>.",
+      "html": [
+        "<h2>Корзина</h2>",
+        "<p>Товаров: 3</p>",
+        "<button>Оформить заказ</button>",
+        "<p>Доставка бесплатно</p>",
+        "<div>Промокод не применён</div>"
+      ],
+      "expected": {"css": "p", "xpath": "//p"},
+      "hint": "Селектор по тегу — просто имя тега: <code>p</code>. В XPath то же самое — <code>//p</code>, «любой p на любой глубине».",
+      "playwright": ["page.locator(\"p\")"]
+    },
+    {
+      "id": "css-class",
+      "topic": "css-basics",
+      "title": "Класс",
+      "task": "Выберите кнопки <code>&lt;button&gt;</code> с классом <code>primary</code>. Ссылка с тем же классом не нужна.",
+      "html": [
+        "<button class='btn'>Отмена</button>",
+        "<button class='btn primary'>Сохранить</button>",
+        "<a class='link primary' href='#'>Подробнее</a>",
+        "<button class='btn primary'>Отправить</button>"
+      ],
+      "expected": {"css": "button.primary", "xpath": "//button[contains(concat(' ', normalize-space(@class), ' '), ' primary ')]"},
+      "answers": {"css": [".btn.primary"], "xpath": ["//button[contains(@class, 'primary')]"]},
+      "hint": "Класс пишется через точку, тег и класс склеиваются без пробела: <code>тег.класс</code>. Просто <code>.primary</code> зацепит и ссылку.",
+      "playwright": ["page.locator(\"button.primary\")", "page.get_by_role(\"button\", name=\"Сохранить\")  # одна конкретная кнопка"]
+    },
+    {
+      "id": "css-id",
+      "topic": "css-basics",
+      "title": "id",
+      "task": "Выберите поле пароля по его id — <code>password</code>.",
+      "html": [
+        "<form id='login'>",
+        "  <input id='email' type='email' placeholder='Email'>",
+        "  <input id='password' type='password' placeholder='Пароль'>",
+        "  <button id='submit'>Войти</button>",
+        "</form>"
+      ],
+      "expected": {"css": "#password", "xpath": "//*[@id='password']"},
+      "answers": {"css": ["input#password"], "xpath": ["//input[@id='password']"]},
+      "hint": "id пишется через решётку: <code>#password</code>. В XPath атрибуты пишутся через @: <code>[@id='...']</code>.",
+      "playwright": ["page.locator(\"#password\")", "page.get_by_placeholder(\"Пароль\")"]
+    },
+    {
+      "id": "css-two-classes",
+      "topic": "css-basics",
+      "title": "Два класса сразу",
+      "task": "Выберите карточку, у которой одновременно есть классы <code>card</code> и <code>active</code>.",
+      "html": [
+        "<div class='card'>Тариф «Старт»</div>",
+        "<div class='card active'>Тариф «Про»</div>",
+        "<span class='badge active'>Хит</span>",
+        "<div class='card-wide active'>Тариф «Команда»</div>"
+      ],
+      "expected": {"css": ".card.active", "xpath": "//*[contains(concat(' ', normalize-space(@class), ' '), ' card ') and contains(concat(' ', normalize-space(@class), ' '), ' active ')]"},
+      "answers": {"xpath": ["//div[@class='card active']"]},
+      "hint": "Классы пишутся подряд без пробела: <code>.a.b</code>. С пробелом <code>.a .b</code> — это уже «b внутри a». В XPath ловушка: <code>contains(@class, 'card')</code> найдёт и <code>card-wide</code>.",
+      "playwright": ["page.locator(\".card.active\")"]
+    },
+    {
+      "id": "attr-exists",
+      "topic": "css-attrs",
+      "title": "Есть атрибут [attr]",
+      "task": "Выберите все обязательные поля — с атрибутом <code>required</code>, каким бы ни был тег.",
+      "html": [
+        "<form>",
+        "  <input name='name' placeholder='Имя' required>",
+        "  <input name='phone' placeholder='Телефон'>",
+        "  <input name='email' placeholder='Email' required>",
+        "  <textarea name='comment' placeholder='Комментарий'></textarea>",
+        "  <select name='city' required><option>Москва</option></select>",
+        "</form>"
+      ],
+      "expected": {"css": "[required]", "xpath": "//*[@required]"},
+      "hint": "Квадратные скобки с именем атрибута проверяют, что атрибут есть: <code>[required]</code>.",
+      "playwright": ["page.locator(\"[required]\")"]
+    },
+    {
+      "id": "attr-equals",
+      "topic": "css-attrs",
+      "title": "Значение [attr=\"x\"]",
+      "task": "Выберите поля для почты: атрибут <code>type</code> равен <code>email</code>.",
+      "html": [
+        "<input type='text' placeholder='Имя'>",
+        "<input type='email' placeholder='Рабочая почта'>",
+        "<input type='password' placeholder='Пароль'>",
+        "<input type='email' placeholder='Личная почта'>",
+        "<label><input type='checkbox'> Подписаться</label>"
+      ],
+      "expected": {"css": "input[type='email']", "xpath": "//input[@type='email']"},
+      "answers": {"css": ["[type=email]"]},
+      "hint": "<code>[атрибут='значение']</code> — точное совпадение значения.",
+      "playwright": ["page.locator(\"input[type='email']\")"]
+    },
+    {
+      "id": "attr-prefix",
+      "topic": "css-attrs",
+      "title": "Начинается с ^=",
+      "task": "Выберите ссылки на внешние сайты по защищённому протоколу — <code>href</code> начинается с <code>https://</code>.",
+      "html": [
+        "<nav>",
+        "  <a href='/docs'>Документация</a>",
+        "  <a href='https://github.com/example'>GitHub</a>",
+        "  <a href='/blog'>Блог</a>",
+        "  <a href='https://t.me/example'>Telegram</a>",
+        "  <a href='http://old.example.com'>Старый сайт</a>",
+        "</nav>"
+      ],
+      "expected": {"css": "a[href^='https://']", "xpath": "//a[starts-with(@href, 'https://')]"},
+      "hint": "<code>^=</code> — «начинается с». В XPath для этого есть функция <code>starts-with(@href, '...')</code>.",
+      "playwright": ["page.locator(\"a[href^='https://']\")"]
+    },
+    {
+      "id": "attr-suffix",
+      "topic": "css-attrs",
+      "title": "Заканчивается на $=",
+      "task": "Выберите ссылки на PDF-файлы: <code>href</code> заканчивается на <code>.pdf</code>.",
+      "html": [
+        "<ul>",
+        "  <li><a href='/files/price.pdf'>Прайс-лист</a></li>",
+        "  <li><a href='/files/report.xlsx'>Отчёт</a></li>",
+        "  <li><a href='/files/contract.pdf'>Договор</a></li>",
+        "  <li><a href='/files/pdf-guide.html'>Как открыть PDF</a></li>",
+        "</ul>"
+      ],
+      "expected": {"css": "a[href$='.pdf']", "xpath": "//a[substring(@href, string-length(@href) - 3) = '.pdf']"},
+      "hint": "<code>$=</code> — «заканчивается на». В XPath 1.0 (браузеры поддерживают только его) нет <code>ends-with()</code>, хвост вырезают сами: <code>substring(@href, string-length(@href) - 3) = '.pdf'</code>.",
+      "playwright": ["page.locator(\"a[href$='.pdf']\")"]
+    },
+    {
+      "id": "attr-contains",
+      "topic": "css-attrs",
+      "title": "Содержит *=",
+      "task": "Выберите все кнопки, в <code>data-testid</code> которых где угодно встречается слово <code>delete</code>.",
+      "html": [
+        "<ul>",
+        "  <li>Отчёт за май <button data-testid='report-12-edit'>✎</button> <button data-testid='report-12-delete'>🗑</button></li>",
+        "  <li>Отчёт за июнь <button data-testid='report-13-edit'>✎</button> <button data-testid='report-13-delete'>🗑</button></li>",
+        "  <li><button data-testid='delete-all-confirm'>Удалить все</button></li>",
+        "</ul>"
+      ],
+      "expected": {"css": "[data-testid*='delete']", "xpath": "//*[contains(@data-testid, 'delete')]"},
+      "hint": "<code>*=</code> — «содержит подстроку». В XPath — <code>contains(@атрибут, '...')</code>.",
+      "playwright": ["page.locator(\"[data-testid*='delete']\")"]
+    },
+    {
+      "id": "rel-descendant",
+      "topic": "css-relations",
+      "title": "Потомок: a b",
+      "task": "Выберите все ссылки внутри меню <code>&lt;nav&gt;</code> на любой глубине. Ссылка в подвале не нужна.",
+      "html": [
+        "<header>",
+        "  <nav>",
+        "    <a href='#'>Главная</a>",
+        "    <ul><li><a href='#'>Каталог</a></li><li><a href='#'>Акции</a></li></ul>",
+        "  </nav>",
+        "</header>",
+        "<footer>",
+        "  <a href='#'>Политика конфиденциальности</a>",
+        "</footer>"
+      ],
+      "expected": {"css": "nav a", "xpath": "//nav//a"},
+      "hint": "Пробел между селекторами — «потомок на любой глубине»: <code>nav a</code>. В XPath — двойной слеш: <code>//nav//a</code>.",
+      "playwright": ["page.locator(\"nav a\")", "page.locator(\"nav\").get_by_role(\"link\")"]
+    },
+    {
+      "id": "rel-child",
+      "topic": "css-relations",
+      "title": "Прямой потомок: a > b",
+      "task": "Выберите только пункты верхнего уровня меню <code>ul.menu</code> — без пунктов вложенного подменю.",
+      "html": [
+        "<ul class='menu'>",
+        "  <li>Товары",
+        "    <ul class='submenu'>",
+        "      <li>Ноутбуки</li>",
+        "      <li>Телефоны</li>",
+        "    </ul>",
+        "  </li>",
+        "  <li>Доставка</li>",
+        "  <li>Контакты</li>",
+        "</ul>"
+      ],
+      "expected": {"css": "ul.menu > li", "xpath": "//ul[@class='menu']/li"},
+      "hint": "<code>&gt;</code> — прямой потомок, ровно на уровень ниже. <code>ul.menu li</code> зацепит и пункты подменю. В XPath одиночный <code>/</code> — тоже шаг на один уровень.",
+      "playwright": ["page.locator(\"ul.menu > li\")"]
+    },
+    {
+      "id": "rel-adjacent",
+      "topic": "css-relations",
+      "title": "Сосед сразу после: a + b",
+      "task": "Выберите абзацы, которые стоят <b>сразу</b> после заголовка <code>&lt;h3&gt;</code>. Если между ними что-то есть, абзац не подходит.",
+      "html": [
+        "<article>",
+        "  <h3>Оплата</h3>",
+        "  <p>Картой или по счёту.</p>",
+        "  <p>Чек придёт на почту.</p>",
+        "  <h3>Доставка</h3>",
+        "  <div class='tip'>Совет: укажите домофон</div>",
+        "  <p>Курьером за 2 часа.</p>",
+        "  <h3>Возврат</h3>",
+        "  <p>14 дней без вопросов.</p>",
+        "</article>"
+      ],
+      "expected": {"css": "h3 + p", "xpath": "//h3/following-sibling::*[1][self::p]"},
+      "hint": "<code>A + B</code> — элемент B, который идёт сразу за A у того же родителя. В XPath — «первый следующий сосед, и он p»: <code>following-sibling::*[1][self::p]</code>. А <code>following-sibling::p[1]</code> пропустит div и найдёт лишнее.",
+      "playwright": ["page.locator(\"h3 + p\")"]
+    },
+    {
+      "id": "rel-siblings",
+      "topic": "css-relations",
+      "title": "Все соседи после: a ~ b",
+      "task": "Выберите все абзацы, которые идут после заголовка «Примечания» у того же родителя. Абзац перед заголовком не нужен.",
+      "html": [
+        "<section>",
+        "  <p>Цены указаны с НДС.</p>",
+        "  <h2 class='notes'>Примечания</h2>",
+        "  <p>Акция до 31 декабря.</p>",
+        "  <ul><li>Не суммируется с другими скидками</li></ul>",
+        "  <p>Количество ограничено.</p>",
+        "</section>"
+      ],
+      "expected": {"css": "h2.notes ~ p", "xpath": "//h2[@class='notes']/following-sibling::p"},
+      "hint": "<code>A ~ B</code> — все B, что стоят после A у того же родителя, не обязательно вплотную.",
+      "playwright": ["page.locator(\"h2.notes ~ p\")"]
+    },
+    {
+      "id": "rel-union",
+      "topic": "css-relations",
+      "title": "Объединение: a, b",
+      "task": "Выберите одним селектором все заголовки <code>h1</code> и <code>h2</code> (h3 не нужен).",
+      "html": [
+        "<h1>Личный кабинет</h1>",
+        "<h2>Профиль</h2>",
+        "<p>Иван Петров</p>",
+        "<h3>Контакты</h3>",
+        "<h2>Заказы</h2>",
+        "<p>Заказов пока нет</p>"
+      ],
+      "expected": {"css": "h1, h2", "xpath": "//h1 | //h2"},
+      "answers": {"xpath": ["//*[self::h1 or self::h2]"]},
+      "hint": "Запятая объединяет несколько селекторов в один список: <code>A, B</code>. Элементы возвращаются в порядке документа.",
+      "playwright": ["page.locator(\"h1, h2\")", "page.get_by_role(\"heading\", level=2)  # только h2"]
+    },
+    {
+      "id": "pseudo-nth-child",
+      "topic": "css-pseudo",
+      "title": ":nth-child()",
+      "task": "Выберите чётные строки тела таблицы (2-ю и 4-ю в <code>tbody</code>) — как для «зебры».",
+      "html": [
+        "<table>",
+        "  <thead><tr><th>Товар</th><th>Цена</th></tr></thead>",
+        "  <tbody>",
+        "    <tr><td>Кофе</td><td>350</td></tr>",
+        "    <tr><td>Чай</td><td>200</td></tr>",
+        "    <tr><td>Какао</td><td>280</td></tr>",
+        "    <tr><td>Сок</td><td>150</td></tr>",
+        "    <tr><td>Вода</td><td>90</td></tr>",
+        "  </tbody>",
+        "</table>"
+      ],
+      "expected": {"css": "tbody tr:nth-child(even)", "xpath": "//tbody/tr[position() mod 2 = 0]"},
+      "answers": {"css": ["tbody > tr:nth-child(2n)"]},
+      "hint": "<code>:nth-child(even)</code> или <code>:nth-child(2n)</code> — каждый второй, номера считаются с 1 среди всех детей родителя. В XPath номер — <code>position()</code>, остаток от деления — <code>mod</code>.",
+      "playwright": ["page.locator(\"tbody tr:nth-child(even)\")", "page.locator(\"tbody tr\").nth(1)  # nth() считает с нуля"]
+    },
+    {
+      "id": "pseudo-nth-of-type",
+      "topic": "css-pseudo",
+      "title": ":nth-of-type()",
+      "task": "Выберите второй абзац статьи. Заметьте: среди всех детей <code>article</code> он стоит четвёртым.",
+      "html": [
+        "<article>",
+        "  <h3>Обзор</h3>",
+        "  <p>Первый абзац.</p>",
+        "  <img alt='Фото'>",
+        "  <p>Второй абзац.</p>",
+        "  <div class='ad'>Реклама</div>",
+        "  <p>Третий абзац.</p>",
+        "</article>"
+      ],
+      "expected": {"css": "p:nth-of-type(2)", "xpath": "//article/p[2]"},
+      "answers": {"css": ["article > p:nth-of-type(2)"]},
+      "hint": "<code>:nth-child(2)</code> берёт второго ребёнка любого тега — здесь это первый абзац. <code>:nth-of-type(2)</code> считает только элементы того же тега. В XPath <code>p[2]</code> тоже считает только p.",
+      "playwright": ["page.locator(\"article p\").nth(1)", "page.locator(\"p:nth-of-type(2)\")"]
+    },
+    {
+      "id": "pseudo-last-child",
+      "topic": "css-pseudo",
+      "title": ":last-child",
+      "task": "Выберите последний пункт в каждом списке шагов.",
+      "html": [
+        "<ol class='steps'>",
+        "  <li>Корзина</li>",
+        "  <li>Доставка</li>",
+        "  <li>Оплата</li>",
+        "</ol>",
+        "<ol class='steps'>",
+        "  <li>Регистрация</li>",
+        "  <li>Подтверждение</li>",
+        "</ol>"
+      ],
+      "expected": {"css": "li:last-child", "xpath": "//ol/li[last()]"},
+      "answers": {"css": ["ol > li:last-of-type"]},
+      "hint": "<code>:last-child</code> — последний ребёнок у своего родителя. В XPath — <code>[last()]</code>.",
+      "playwright": ["page.locator(\"li:last-child\")", "page.locator(\"ol.steps\").first.locator(\"li\").last  # только в первом списке"]
+    },
+    {
+      "id": "pseudo-not",
+      "topic": "css-pseudo",
+      "title": ":not()",
+      "task": "Выберите поля, доступные для ввода: <code>input</code> без атрибута <code>disabled</code> и не скрытые (<code>type='hidden'</code>).",
+      "html": [
+        "<form>",
+        "  <input name='login' value='qa_user' disabled>",
+        "  <input name='name' placeholder='Имя'>",
+        "  <input name='email' placeholder='Email'>",
+        "  <input name='promo' placeholder='Промокод' disabled>",
+        "  <input type='hidden' name='csrf' value='x9f'>",
+        "</form>"
+      ],
+      "expected": {"css": "input:not([disabled]):not([type='hidden'])", "xpath": "//input[not(@disabled) and not(@type='hidden')]"},
+      "answers": {"css": ["input:not([disabled], [type=hidden])"]},
+      "hint": "<code>:not(X)</code> исключает всё, что подходит под X; <code>:not()</code> можно ставить подряд. В XPath — функция <code>not(...)</code> внутри условия.",
+      "playwright": ["page.locator(\"input:not([disabled]):not([type='hidden'])\")"]
+    },
+    {
+      "id": "pseudo-has",
+      "topic": "css-pseudo",
+      "title": ":has()",
+      "task": "Выберите карточки товаров (<code>div.product</code>), в которых есть бейдж скидки <code>.sale</code>. Нужны сами карточки, а не бейджи.",
+      "html": [
+        "<div class='product'><h4>Наушники</h4><span class='price'>4 990 ₽</span></div>",
+        "<div class='product'><h4>Колонка</h4><span class='price'>7 490 ₽</span> <span class='sale'>−20%</span></div>",
+        "<div class='product'><h4>Чехол</h4><span class='price'>990 ₽</span></div>",
+        "<div class='product'><h4>Зарядка</h4><span class='price'>1 290 ₽</span> <span class='sale'>−10%</span></div>"
+      ],
+      "expected": {"css": "div.product:has(.sale)", "xpath": "//div[@class='product'][.//*[@class='sale']]"},
+      "hint": "<code>:has(X)</code> — «содержит внутри X»: выбирает родителя по его содержимому. В XPath это условие с путём: <code>//div[.//span]</code>.",
+      "playwright": ["page.locator(\"div.product\").filter(has=page.locator(\".sale\"))", "page.locator(\"div.product:has(.sale)\")"]
+    },
+    {
+      "id": "xp-descendant",
+      "topic": "xpath-paths",
+      "title": "// — на любой глубине",
+      "mode": "xpath",
+      "task": "Выберите все ячейки с данными <code>&lt;td&gt;</code>. Заголовки <code>th</code> не нужны.",
+      "html": [
+        "<table>",
+        "  <tr><th>Сотрудник</th><th>Отдел</th></tr>",
+        "  <tr><td>Анна</td><td>QA</td></tr>",
+        "  <tr><td>Борис</td><td>Backend</td></tr>",
+        "</table>",
+        "<p>Всего: 2</p>"
+      ],
+      "expected": {"css": "td", "xpath": "//td"},
+      "hint": "<code>//</code> в начале выражения — «на любой глубине от корня документа».",
+      "playwright": ["page.locator(\"td\")", "page.get_by_role(\"cell\")"]
+    },
+    {
+      "id": "xp-absolute",
+      "topic": "xpath-paths",
+      "title": "/ — абсолютный путь",
+      "mode": "xpath",
+      "task": "Выберите абзацы, которые лежат прямо в <code>body</code>, а не внутри карточки. Напишите абсолютный путь от корня.",
+      "html": [
+        "<p>Новости компании</p>",
+        "<div class='card'>",
+        "  <p>Мы открыли офис в Казани.</p>",
+        "</div>",
+        "<p>Подписывайтесь на рассылку</p>"
+      ],
+      "expected": {"css": "body > p", "xpath": "/html/body/p"},
+      "hint": "Путь с одиночным <code>/</code> в начале идёт от корня шаг за шагом: <code>/html/body/p</code>, каждый <code>/</code> — ровно один уровень. В автотестах такие пути хрупкие: любая новая обёртка их ломает.",
+      "playwright": ["page.locator(\"body > p\")"]
+    },
+    {
+      "id": "xp-dot-child",
+      "topic": "xpath-paths",
+      "title": "./ — от контекста",
+      "mode": "xpath",
+      "context": "#order-2",
+      "task": "Контекст — карточка <code>#order-2</code> (она отмечена в коде). Выберите её заголовок — прямого потомка контекста — относительным путём.",
+      "html": [
+        "<div class='order' id='order-1'>",
+        "  <h3>Заказ №1</h3>",
+        "  <div class='actions'><button>Оплатить</button> <button>Отменить</button></div>",
+        "</div>",
+        "<div class='order' id='order-2'>",
+        "  <h3>Заказ №2</h3>",
+        "  <div class='actions'><button>Оплатить</button> <button>Отменить</button></div>",
+        "</div>"
+      ],
+      "expected": {"css": ":scope > h3", "xpath": "./h3"},
+      "answers": {"css": ["h3"], "xpath": ["h3"]},
+      "hint": "Точка — текущий (контекстный) элемент, <code>./h3</code> — его прямой потомок h3. Так пишут XPath в цепочке локаторов: <code>card.locator(\"xpath=./h3\")</code>.",
+      "playwright": ["page.locator(\"#order-2\").locator(\"xpath=./h3\")", "page.locator(\"#order-2\").get_by_role(\"heading\")"]
+    },
+    {
+      "id": "xp-dot-descendant",
+      "topic": "xpath-paths",
+      "title": ".// — внутри контекста",
+      "mode": "xpath",
+      "context": "#order-2",
+      "task": "Контекст — карточка <code>#order-2</code>. Выберите все кнопки внутри неё. Сначала попробуйте <code>//button</code> и посмотрите, что получится.",
+      "html": [
+        "<div class='order' id='order-1'>",
+        "  <h3>Заказ №1</h3>",
+        "  <div class='actions'><button>Оплатить</button> <button>Отменить</button></div>",
+        "</div>",
+        "<div class='order' id='order-2'>",
+        "  <h3>Заказ №2</h3>",
+        "  <div class='actions'><button>Оплатить</button> <button>Отменить</button></div>",
+        "</div>"
+      ],
+      "expected": {"css": "button", "xpath": ".//button"},
+      "hint": "<code>//button</code> всегда ищет от корня документа, даже если вызван от элемента — классическая ловушка Selenium (<code>element.find_element(By.XPATH, \"//button\")</code>). Чтобы искать внутри контекста, нужна точка: <code>.//button</code>. Playwright в цепочке добавляет точку сам, но писать её явно — надёжная привычка.",
+      "playwright": ["page.locator(\"#order-2\").locator(\"xpath=.//button\")", "page.locator(\"#order-2\").get_by_role(\"button\")"]
+    },
+    {
+      "id": "xp-attr",
+      "topic": "xpath-paths",
+      "title": "[@attr] — условие на атрибут",
+      "mode": "xpath",
+      "task": "Выберите поле, у которого <code>placeholder</code> в точности равен «Поиск».",
+      "html": [
+        "<input type='search' placeholder='Поиск по каталогу'>",
+        "<input type='text' placeholder='Поиск'>",
+        "<input type='text' placeholder='Имя'>",
+        "<button type='submit'>Найти</button>"
+      ],
+      "expected": {"css": "[placeholder='Поиск']", "xpath": "//input[@placeholder='Поиск']"},
+      "hint": "Условие пишется в квадратных скобках, атрибут — через @: <code>//input[@placeholder='...']</code>. Знак = сравнивает точно, «Поиск по каталогу» не подойдёт.",
+      "playwright": ["page.get_by_placeholder(\"Поиск\", exact=True)", "page.locator(\"xpath=//input[@placeholder='Поиск']\")"]
+    },
+    {
+      "id": "xp-any-attr",
+      "topic": "xpath-paths",
+      "title": "[@*] — любой атрибут",
+      "mode": "xpath",
+      "task": "Выберите все элементы, у которых хотя бы один атрибут — любой — в точности равен <code>submit-order</code>.",
+      "html": [
+        "<button data-qa='submit-order'>Оформить</button>",
+        "<input name='submit-order' type='hidden'>",
+        "<div id='submit-order-info'>Нажмите «Оформить»</div>",
+        "<a href='#' title='submit-order'>Помощь</a>",
+        "<button data-qa='cancel-order'>Отмена</button>"
+      ],
+      "expected": {"css": "[data-qa='submit-order'], [name='submit-order'], [title='submit-order']", "xpath": "//*[@*='submit-order']"},
+      "hint": "<code>@*</code> — любой атрибут. <code>[@*='x']</code> истинно, если хоть один атрибут равен x. В CSS такого нет — пришлось бы перечислять атрибуты через запятую.",
+      "playwright": ["page.locator(\"xpath=//*[@*='submit-order']\")"]
+    },
+    {
+      "id": "xp-index-each",
+      "topic": "xpath-paths",
+      "title": "[1] — первый у родителя",
+      "mode": "xpath",
+      "task": "Выберите первый пункт в <b>каждом</b> списке.",
+      "html": [
+        "<h4>Новинки</h4>",
+        "<ul><li>Кеды</li><li>Рюкзак</li><li>Кепка</li></ul>",
+        "<h4>Хиты</h4>",
+        "<ul><li>Худи</li><li>Носки</li></ul>"
+      ],
+      "expected": {"css": "li:first-child", "xpath": "//li[1]"},
+      "answers": {"xpath": ["//ul/li[1]"]},
+      "hint": "<code>//li[1]</code> читается как «li, который первый у своего родителя», поэтому таких может быть несколько. Индексы в XPath начинаются с 1.",
+      "playwright": ["page.locator(\"li:first-child\")"]
+    },
+    {
+      "id": "xp-index-global",
+      "topic": "xpath-paths",
+      "title": "(//…)[1] — первый в документе",
+      "mode": "xpath",
+      "task": "А теперь — самый первый пункт на всей странице, ровно один элемент.",
+      "html": [
+        "<h4>Новинки</h4>",
+        "<ul><li>Кеды</li><li>Рюкзак</li><li>Кепка</li></ul>",
+        "<h4>Хиты</h4>",
+        "<ul><li>Худи</li><li>Носки</li></ul>"
+      ],
+      "expected": {"css": "ul:first-of-type > li:first-child", "xpath": "(//li)[1]"},
+      "hint": "Скобки меняют порядок: <code>(//li)</code> — сначала собрать все li документа в один список, <code>[1]</code> — взять из него первый. Сравните с <code>//li[1]</code>. Последний на странице — <code>(//li)[last()]</code>.",
+      "playwright": ["page.locator(\"li\").first", "page.locator(\"xpath=(//li)[1]\")"]
+    },
+    {
+      "id": "xp-union",
+      "topic": "xpath-paths",
+      "title": "| — объединение",
+      "mode": "xpath",
+      "task": "Выберите все кнопки и ссылки панели одним XPath.",
+      "html": [
+        "<div class='toolbar'>",
+        "  <button>Сохранить</button>",
+        "  <a href='#'>Предпросмотр</a>",
+        "  <span>Черновик</span>",
+        "  <button>Опубликовать</button>",
+        "</div>"
+      ],
+      "expected": {"css": "button, a", "xpath": "//button | //a"},
+      "answers": {"xpath": ["//*[self::button or self::a]"]},
+      "hint": "<code>|</code> объединяет результаты двух выражений; узлы идут в порядке документа, дубли выкидываются.",
+      "playwright": ["page.locator(\"xpath=//button | //a\")", "page.get_by_role(\"button\").or_(page.get_by_role(\"link\"))"]
+    },
+    {
+      "id": "xp-contains",
+      "topic": "xpath-functions",
+      "title": "contains()",
+      "mode": "xpath",
+      "task": "Выберите кнопки, текст которых содержит слово «Удалить».",
+      "html": [
+        "<button>Удалить файл</button>",
+        "<button>Отмена</button>",
+        "<button>Удалить всё</button>",
+        "<span>Удалить можно только свои файлы</span>"
+      ],
+      "expected": {"xpath": "//button[contains(., 'Удалить')]"},
+      "answers": {"xpath": ["//button[contains(text(), 'Удалить')]"]},
+      "hint": "<code>contains(строка, подстрока)</code>. Точка — весь текст элемента вместе с потомками, <code>text()</code> — только его собственный текстовый узел. CSS по тексту искать не умеет.",
+      "playwright": ["page.get_by_role(\"button\", name=\"Удалить\")  # без exact=True ищет по подстроке", "page.locator(\"button\", has_text=\"Удалить\")"]
+    },
+    {
+      "id": "xp-text",
+      "topic": "xpath-functions",
+      "title": "text()",
+      "mode": "xpath",
+      "task": "Выберите статусы, текст которых в точности «Новый». «Новый клиент» не подходит.",
+      "html": [
+        "<ul class='statuses'>",
+        "  <li><span class='status'>Новый</span> Заказ 101</li>",
+        "  <li><span class='status'>Новый клиент</span> Заказ 102</li>",
+        "  <li><span class='status'>В работе</span> Заказ 103</li>",
+        "  <li><span class='status'>Новый</span> Заказ 104</li>",
+        "</ul>"
+      ],
+      "expected": {"xpath": "//span[text()='Новый']"},
+      "answers": {"xpath": ["//span[.='Новый']", "//span[normalize-space()='Новый']"]},
+      "hint": "<code>text()='...'</code> — точное сравнение текстового узла. <code>contains()</code> здесь захватит лишнее.",
+      "playwright": ["page.get_by_text(\"Новый\", exact=True)"]
+    },
+    {
+      "id": "xp-normalize-space",
+      "topic": "xpath-functions",
+      "title": "normalize-space()",
+      "mode": "xpath",
+      "task": "Выберите кнопку «Сохранить». В разметке вокруг текста лишние пробелы, поэтому <code>text()='Сохранить'</code> не сработает.",
+      "html": [
+        "<div class='footer-buttons'>",
+        "  <button>   Сохранить   </button>",
+        "  <button>Сохранить черновик</button>",
+        "  <button>Отмена</button>",
+        "</div>"
+      ],
+      "expected": {"xpath": "//button[normalize-space()='Сохранить']"},
+      "answers": {"xpath": ["//button[normalize-space(text())='Сохранить']"]},
+      "hint": "<code>normalize-space()</code> обрезает пробелы по краям и схлопывает повторы внутри. Без аргумента берёт текст текущего элемента.",
+      "playwright": ["page.get_by_role(\"button\", name=\"Сохранить\", exact=True)"]
+    },
+    {
+      "id": "ax-following-sibling",
+      "topic": "xpath-axes",
+      "title": "following-sibling::",
+      "mode": "xpath",
+      "task": "Выберите значение поля «Статус» — элемент <code>dd</code> сразу после <code>dt</code> с этим текстом.",
+      "html": [
+        "<dl class='order-info'>",
+        "  <dt>Номер</dt><dd>1042</dd>",
+        "  <dt>Статус</dt><dd>Оплачен</dd>",
+        "  <dt>Доставка</dt><dd>Курьер</dd>",
+        "</dl>"
+      ],
+      "expected": {"xpath": "//dt[text()='Статус']/following-sibling::dd[1]"},
+      "hint": "<code>following-sibling::</code> — соседи после текущего элемента. Без <code>[1]</code> получите все следующие dd.",
+      "playwright": ["page.locator(\"xpath=//dt[text()='Статус']/following-sibling::dd[1]\")"]
+    },
+    {
+      "id": "ax-preceding-sibling",
+      "topic": "xpath-axes",
+      "title": "preceding-sibling::",
+      "mode": "xpath",
+      "task": "Выберите все пункты «хлебных крошек» перед текущей страницей (<code>aria-current='page'</code>).",
+      "html": [
+        "<nav aria-label='Хлебные крошки'>",
+        "  <ol class='crumbs'>",
+        "    <li><a href='#'>Главная</a></li>",
+        "    <li><a href='#'>Каталог</a></li>",
+        "    <li><a href='#'>Ноутбуки</a></li>",
+        "    <li aria-current='page'>ThinkPad X1</li>",
+        "  </ol>",
+        "</nav>"
+      ],
+      "expected": {"xpath": "//li[@aria-current='page']/preceding-sibling::li", "css": "li:has(~ li[aria-current='page'])"},
+      "hint": "<code>preceding-sibling::</code> — соседи до элемента. В CSS «предыдущих соседей» напрямую не выбрать, но можно схитрить через <code>:has(~ ...)</code>.",
+      "playwright": ["page.locator(\"xpath=//li[@aria-current='page']/preceding-sibling::li\")"]
+    },
+    {
+      "id": "ax-parent",
+      "topic": "xpath-axes",
+      "title": ".. — родитель",
+      "mode": "xpath",
+      "task": "Выберите <code>label</code>, в котором лежит чекбокс <code>#agree</code>: поднимитесь от чекбокса к родителю.",
+      "html": [
+        "<label class='check'><input type='checkbox' id='agree'> Согласен с условиями</label>",
+        "<label class='check'><input type='checkbox' id='news'> Хочу получать новости</label>"
+      ],
+      "expected": {"xpath": "//input[@id='agree']/..", "css": "label:has(> #agree)"},
+      "answers": {"xpath": ["//input[@id='agree']/parent::label", "//label[input[@id='agree']]"]},
+      "hint": "<code>..</code> — родитель, сокращение от <code>parent::*</code>. Удобно, когда у нужного элемента нет зацепок, а у его ребёнка есть.",
+      "playwright": ["page.locator(\"#agree\").locator(\"..\")"]
+    },
+    {
+      "id": "ax-ancestor",
+      "topic": "xpath-axes",
+      "title": "ancestor::",
+      "mode": "xpath",
+      "task": "Выберите строки таблицы (<code>tr</code>), в которых есть кнопка «Заблокировать». Поднимитесь от кнопки вверх по оси <code>ancestor::</code>.",
+      "html": [
+        "<table class='users'>",
+        "  <tr><td>anna@example.com</td><td><button class='block'>Заблокировать</button></td></tr>",
+        "  <tr><td>boris@example.com</td><td><span class='blocked'>Заблокирован</span></td></tr>",
+        "  <tr><td>vera@example.com</td><td><button class='block'>Заблокировать</button></td></tr>",
+        "</table>"
+      ],
+      "expected": {"xpath": "//button[@class='block']/ancestor::tr", "css": "tr:has(button.block)"},
+      "hint": "<code>ancestor::tr</code> — все предки-tr на любой высоте. Ближайший — <code>ancestor::tr[1]</code>.",
+      "playwright": ["page.get_by_role(\"row\").filter(has=page.get_by_role(\"button\", name=\"Заблокировать\"))"]
+    },
+    {
+      "id": "qa-label-sibling",
+      "topic": "qa",
+      "title": "Поле рядом с подписью",
+      "mode": "xpath",
+      "task": "Выберите поле ввода рядом с подписью «ФИО». Подпись не связана с полем через <code>for</code>, а имена полей ничего не говорят — опереться можно только на текст подписи.",
+      "html": [
+        "<form class='profile'>",
+        "  <div class='row'><label>ФИО</label><input type='text' name='f1'></div>",
+        "  <div class='row'><label>ФИО контактного лица</label><input type='text' name='f2'></div>",
+        "  <div class='row'><label>Телефон</label><input type='tel' name='f3'></div>",
+        "</form>"
+      ],
+      "expected": {"xpath": "//label[normalize-space()='ФИО']/following-sibling::input"},
+      "answers": {"xpath": ["//div[label[.='ФИО']]/input", "//label[text()='ФИО']/../input"]},
+      "hint": "Найдите подпись по точному тексту и шагните к соседу: <code>//label[...]/following-sibling::input</code>. <code>contains(., 'ФИО')</code> зацепит и «ФИО контактного лица».",
+      "playwright": ["page.locator(\".row\").filter(has=page.get_by_text(\"ФИО\", exact=True)).locator(\"input\")", "page.locator(\"xpath=//label[normalize-space()='ФИО']/following-sibling::input\")"]
+    },
+    {
+      "id": "qa-label-for",
+      "topic": "qa",
+      "title": "Подпись с for и случайным id",
+      "mode": "xpath",
+      "task": "Подпись «Email» связана с полем через <code>for</code>, но id генерируется: сегодня <code>f-7</code>, завтра <code>f-12</code>. Выберите поле через подпись: возьмите её <code>@for</code> и найдите элемент с таким id.",
+      "html": [
+        "<div class='row'><label for='f-7'>Email</label><input id='f-7' type='email'></div>",
+        "<div class='row'><label for='f-8'>Email для чеков</label><input id='f-8' type='email'></div>"
+      ],
+      "expected": {"xpath": "//input[@id=//label[normalize-space()='Email']/@for]"},
+      "hint": "Внутри условия можно написать целый путь: <code>[@id=//label[...]/@for]</code> сравнит id со значением атрибута for у найденной подписи. А в Playwright это делает <code>get_by_label</code>.",
+      "playwright": ["page.get_by_label(\"Email\", exact=True)"]
+    },
+    {
+      "id": "qa-table-button",
+      "topic": "qa",
+      "title": "Кнопка в строке таблицы",
+      "mode": "xpath",
+      "task": "Выберите кнопку «Удалить» в строке пользователя Петров (не Петровский!).",
+      "html": [
+        "<table class='users'>",
+        "  <thead><tr><th>Фамилия</th><th>Роль</th><th></th></tr></thead>",
+        "  <tbody>",
+        "    <tr><td>Иванов</td><td>Админ</td><td><button>Изменить</button> <button>Удалить</button></td></tr>",
+        "    <tr><td>Петров</td><td>Тестировщик</td><td><button>Изменить</button> <button>Удалить</button></td></tr>",
+        "    <tr><td>Петровский</td><td>Аналитик</td><td><button>Изменить</button> <button>Удалить</button></td></tr>",
+        "  </tbody>",
+        "</table>"
+      ],
+      "expected": {"xpath": "//tr[td[normalize-space()='Петров']]//button[normalize-space()='Удалить']"},
+      "answers": {"xpath": ["//td[.='Петров']/..//button[.='Удалить']", "//td[text()='Петров']/following-sibling::td/button[text()='Удалить']"]},
+      "hint": "Сначала найдите строку по условию на её ячейку: <code>//tr[td[normalize-space()='Петров']]</code>, затем спуститесь к кнопке. <code>contains()</code> зацепит Петровского.",
+      "playwright": ["page.get_by_role(\"row\").filter(has=page.get_by_role(\"cell\", name=\"Петров\", exact=True)).get_by_role(\"button\", name=\"Удалить\")"]
+    },
+    {
+      "id": "qa-dynamic-id",
+      "topic": "qa",
+      "title": "Динамический id",
+      "task": "Хвост id у полей генерируется заново при каждой загрузке: сегодня <code>city-4f9a2c</code>, завтра <code>city-0b13e5</code>. Выберите поле «Город» по стабильной части id.",
+      "html": [
+        "<form class='address'>",
+        "  <div class='row'><label>Город</label><input id='city-4f9a2c' placeholder='Город'></div>",
+        "  <div class='row'><label>Код города</label><input id='citycode-8e1b07' placeholder='Код'></div>",
+        "  <div class='row'><label>Улица</label><input id='street-77d0e1' placeholder='Улица'></div>",
+        "</form>"
+      ],
+      "expected": {"css": "[id^='city-']", "xpath": "//input[starts-with(@id, 'city-')]"},
+      "answers": {"css": ["input[placeholder='Город']"]},
+      "hint": "Опирайтесь на неизменное начало id: <code>^=</code> в CSS, <code>starts-with()</code> в XPath. Без дефиса <code>[id^='city']</code> зацепит и <code>citycode</code>.",
+      "playwright": ["page.locator(\"[id^='city-']\")", "page.get_by_placeholder(\"Город\")"]
+    },
+    {
+      "id": "qa-row-by-cell",
+      "topic": "qa",
+      "title": "Строка по тексту в соседней ячейке",
+      "mode": "xpath",
+      "task": "Выберите ячейку статуса в строке заказа №1042. Осторожно: в другой строке число 1042 стоит в колонке «Сумма».",
+      "html": [
+        "<table class='orders'>",
+        "  <thead><tr><th>№</th><th>Сумма</th><th>Статус</th></tr></thead>",
+        "  <tbody>",
+        "    <tr><td>1041</td><td>1042</td><td>Доставлен</td></tr>",
+        "    <tr><td>1042</td><td>560</td><td>В пути</td></tr>",
+        "    <tr><td>1043</td><td>1200</td><td>Отменён</td></tr>",
+        "  </tbody>",
+        "</table>"
+      ],
+      "expected": {"xpath": "//tr[td[1][normalize-space()='1042']]/td[3]"},
+      "answers": {"xpath": ["//td[1][.='1042']/following-sibling::td[2]"]},
+      "hint": "Ограничьте условие нужной колонкой: <code>td[1]</code> — первая ячейка строки. Затем возьмите из этой строки третью ячейку: <code>/td[3]</code>.",
+      "playwright": ["page.locator(\"xpath=//tr[td[1][normalize-space()='1042']]/td[3]\")"]
+    },
+    {
+      "id": "qa-modal",
+      "topic": "qa",
+      "title": "Кнопка в модальном окне",
+      "task": "Открыт модальный диалог. Выберите кнопку «Сохранить» внутри диалога, а не в шапке страницы.",
+      "html": [
+        "<header><button class='primary'>Сохранить</button></header>",
+        "<div role='dialog' aria-label='Редактирование профиля'>",
+        "  <h3>Редактирование профиля</h3>",
+        "  <input value='Анна'>",
+        "  <button>Отмена</button>",
+        "  <button class='primary'>Сохранить</button>",
+        "</div>"
+      ],
+      "expected": {"css": "[role='dialog'] button.primary", "xpath": "//div[@role='dialog']//button[normalize-space()='Сохранить']"},
+      "hint": "Ограничьте поиск контейнером: сначала диалог по <code>role</code>, потом кнопка внутри.",
+      "playwright": ["page.get_by_role(\"dialog\").get_by_role(\"button\", name=\"Сохранить\")"]
+    },
+    {
+      "id": "qa-test-id",
+      "topic": "qa",
+      "title": "Тестовый атрибут",
+      "task": "Разработчики добавили для автотестов атрибут <code>data-testid</code>. Выберите сумму «Итого» по нему.",
+      "html": [
+        "<div class='cart'>",
+        "  <div class='line'>Товары: <span>3 шт.</span></div>",
+        "  <div class='line'>Скидка: <span>−500 ₽</span></div>",
+        "  <div class='line total'>Итого: <span data-testid='cart-total'>4 490 ₽</span></div>",
+        "</div>"
+      ],
+      "expected": {"css": "[data-testid='cart-total']", "xpath": "//*[@data-testid='cart-total']"},
+      "hint": "Тестовые атрибуты не меняются при редизайне — это самый надёжный локатор.",
+      "playwright": ["page.get_by_test_id(\"cart-total\")"]
+    }
+  ]
+}

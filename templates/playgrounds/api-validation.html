@@ -1,0 +1,27 @@
+{% extends "playgrounds/_api.html" %}
+
+{% block brief %}
+<p>Негативных случаев много, а логика проверки одна — это работа для <code>@pytest.mark.parametrize</code>.
+  Возьми валидное тело <code>{"name": "Товар", "price": 1000, "category": "home"}</code> и в каждом случае
+  испорти <b>одно</b> поле. <code>POST /api/shop/products</code> с токеном должен ответить <b>422</b>, а в
+  <code>errors</code> должен быть ключ именно этого поля.</p>
+<table class="plain">
+  <tr><th>Поле</th><th>Значение</th></tr>
+  <tr><td><code>name</code></td><td><code>""</code> — пустая строка</td></tr>
+  <tr><td><code>price</code></td><td><code>-100</code></td></tr>
+  <tr><td><code>price</code></td><td><code>"1000"</code> — строка вместо числа</td></tr>
+  <tr><td><code>category</code></td><td><code>"food"</code> — нет такой категории</td></tr>
+</table>
+<p>Тест должен быть один, с параметризацией: это проверяется разбором кода.</p>
+<p class="muted">Зелёный прогон миссию не засчитывает: тест прогоняется на версиях API с подложенными багами и должен упасть на каждой. Список багов — в блоке проверки ниже.</p>
+{% endblock %}
+
+{% block hint %}
+<pre><code>@pytest.mark.parametrize("field, value", [("name", ""), ("price", -100), ...])
+def test_api_validation(api, field, value):
+    body = {**VALID, field: value}</code></pre>
+<p><code>ids=[...]</code> даёт случаям читаемые имена в отчёте: <code>test_api_validation[negative-price]</code>
+  вместо <code>[price--100]</code>.</p>
+{% endblock %}
+
+{% block presets %}[{"label": "Получить токен", "method": "POST", "path": "/api/shop/auth", "body": {"username": "student", "password": "playwright123"}}, {"label": "Отрицательная цена", "method": "POST", "path": "/api/shop/products", "body": {"name": "Товар", "price": -100, "category": "home"}}, {"label": "Цена строкой", "method": "POST", "path": "/api/shop/products", "body": {"name": "Товар", "price": "1000", "category": "home"}}]{% endblock %}

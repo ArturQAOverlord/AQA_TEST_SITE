@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}{{ quiz.title }} — {{ track_title }}{% endblock %}
+{% block content %}
+<div class="crumbs">
+  <a href="{{ track_url }}">{{ track_title }}</a> / {{ topic.title }} · тест {{ position }} из {{ total }}
+</div>
+
+<div class="mission-meta">
+  <span class="level level-{{ quiz.level | lower }}">{{ quiz.level }}</span>
+  <span class="kind-badge">{{ "🐍 Python-практикум" if quiz.lab == "python" else "⚙️ CI-практикум" }}</span>
+  <span class="muted" id="code-progress" aria-live="polite"></span>
+</div>
+<h1>{{ quiz.title }}</h1>
+<p class="lead">{{ quiz.summary }}</p>
+<div class="note">
+  {% if quiz.lab == "python" %}
+  Функция запускается на сервере в отдельном процессе: сначала на примерах из задания, потом на скрытых случаях —
+  они ловят решения, подогнанные под примеры. Код выполняется только с этого компьютера, как тесты из редактора миссий.
+  {% else %}
+  Команды и YAML не выполняются, а разбираются и проверяются по смыслу: порядок флагов и форма
+  <code>--opt=value</code> / <code>--opt value</code> не важны. Для логов достаточно короткого ответа.
+  {% endif %}
+  <button class="btn-ghost" type="button" id="code-theory">📖 Теория</button>
+</div>
+
+<div class="code-lab">
+  <nav class="sql-tasks" id="code-tasks" aria-label="Задания"></nav>
+  <article class="sql-task" id="code-task"></article>
+  <pre class="code-material" id="code-material" tabindex="0" aria-label="Лог для разбора" hidden></pre>
+
+  <div class="code-editor">
+    <label class="rx-label" for="code-answer" id="code-label">Ответ</label>
+    <textarea id="code-answer" class="code-area" spellcheck="false" autocomplete="off" rows="14" hidden></textarea>
+    <input id="code-line" class="code-line" type="text" spellcheck="false" autocomplete="off" hidden>
+    <div class="editor-toolbar">
+      <button class="btn-primary sql-check-btn" type="button" id="code-check">✓ Проверить</button>
+      <button class="btn-ghost" type="button" id="code-reset">↺ Сбросить</button>
+      <span class="spacer"></span>
+      <button class="btn-ghost" type="button" id="code-hint">💡 Подсказка</button>
+      <button class="btn-ghost" type="button" id="code-solution">🔑 Решение</button>
+    </div>
+    <p class="muted editor-keys" id="code-keys"></p>
+  </div>
+  <div id="code-verdict" aria-live="polite"></div>
+</div>
+
+<nav class="pager">
+  <a href="{{ track_url }}">← Все тесты трека</a>
+  {% if next %}<a href="{{ url_for('qa_quiz', slug=next.slug) }}">{{ next.title }} →</a>{% endif %}
+</nav>
+<script type="application/json" id="code-data">{{ {"slug": quiz.slug, "tasks": tasks, "solved": solved,
+  "pass_ratio": pass_ratio} | tojson }}</script>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='code-lab.js') }}"></script>
+{% endblock %}

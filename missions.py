@@ -39,6 +39,12 @@ class Mission:
     mutants: tuple[tuple[str, str], ...] = ()
     kind: str = "normal"
     static_check: bool = False
+    # False — тест работает без браузера (API-миссии): стартовый шаблон с APIRequestContext,
+    # а при запуске из редактора вместо видео показывается журнал запросов
+    browser: bool = True
+    # True — миссия сдаётся набором тестов: verify.py запускает весь файл <func_name>.py целиком
+    # (финальный этап проекта), а не одну функцию
+    suite: bool = False
 
     @property
     def func_name(self) -> str:
@@ -47,6 +53,11 @@ class Mission:
     @property
     def verifiable(self) -> bool:
         return bool(self.mutants) or self.static_check
+
+    @property
+    def verify_only(self) -> bool:
+        """Миссию засчитывает только verify.py: зелёный прогон ещё не доказывает, что тест что-то проверяет."""
+        return self.kind != "normal" or (not self.autocheck and self.verifiable)
 
 
 @dataclass(frozen=True)
@@ -81,10 +92,20 @@ CATEGORIES = [
              "Сценарии из нескольких шагов и приёмы pytest, где всё изученное нужно собрать вместе."),
     Category("architecture", "Test Architecture",
              "Page Object, фикстуры, маркеры, независимые данные и параллельный запуск."),
+    Category("api", "API Testing",
+             "Автотесты API без браузера: статусы и схемы ответов, авторизация, CRUD, негативные проверки, "
+             "пагинация, идемпотентность и подготовка данных для UI-тестов."),
+    Category("data", "Test Data & DB",
+             "Тестовые данные и база: проверить, что действие в UI оставило в таблицах, подготовить данные "
+             "INSERT-ом с уборкой, фабрика пользователей с нужными ролями, целостность денег при переводе."),
     Category("debug", "Debugging & Reports",
              "Trace Viewer, визуальная регрессия, отчёты Allure."),
     Category("quality", "Bug Hunting & Refactoring",
              "Найди баг тестом — и почини чужие хрупкие тесты так, чтобы они пережили редизайн."),
+    Category("capstone", "Финальный проект",
+             "Тестовый проект для учебного магазина по этапам: Page Object, фикстуры с API, сквозной сценарий "
+             "с проверкой через API, негативные и граничные проверки и регрессионный набор, который ловит все "
+             "баги релиза."),
 ]
 
 INTRO, EASY, MEDIUM, HARD = "Intro", "Easy", "Medium", "Hard"
@@ -400,6 +421,161 @@ MISSIONS = [
              ("very-slow", "Генерация занимает 8 секунд"),
              ("fast", "Генерация занимает 0,2 секунды")),
             kind="robust", static_check=True),
+
+    # ---------- API ----------
+    Mission("api-get-item", "api", "GET: статус, заголовки, типы", EASY, 5,
+            "Проверь ответ GET /api/shop/products/1 целиком и 404 для несуществующего товара.",
+            ("APIRequestContext", "response.status", "response.headers", "response.json()"), False,
+            (("status-201", "GET отвечает 201 вместо 200"),
+             ("price-string", "Цена приходит строкой \"1490\" вместо числа"),
+             ("text-content-type", "Content-Type ответа — text/html вместо application/json"),
+             ("unknown-200", "Несуществующий товар: 200 и null вместо 404")),
+            browser=False),
+    Mission("api-query-params", "api", "Query-параметры: фильтр и поиск", EASY, 5,
+            "Отфильтруй каталог по категории и найди товар по части названия.", ("params=",), False,
+            (("filter-ignored", "Параметр category игнорируется — приходит весь каталог"),
+             ("search-case", "Поиск чувствителен к регистру: «мышь» не находит «Мышь беспроводная»"),
+             ("filter-loses-one", "Фильтр теряет последний подходящий товар")),
+            browser=False),
+    Mission("api-auth-token", "api", "Авторизация по токену", MEDIUM, 7,
+            "Получи Bearer-токен и проверь защищённый эндпоинт с токеном, без него и с чужим.",
+            ("headers=", "Authorization: Bearer", "401"), False,
+            (("no-auth", "Без заголовка Authorization /me отвечает 200 (гостем)"),
+             ("any-token", "Принимается любой токен"),
+             ("bad-password-ok", "Токен выдаётся и с неверным паролем")),
+            browser=False),
+    Mission("api-crud", "api", "CRUD: жизненный цикл товара", MEDIUM, 8,
+            "Создай, прочитай, измени и удали товар — и убедись, что каждое действие действительно сработало.",
+            ("post", "patch", "delete", "Location"), False,
+            (("create-200", "Создание отвечает 200 вместо 201"),
+             ("no-location", "Нет заголовка Location у созданного товара"),
+             ("patch-not-saved", "PATCH отвечает новыми данными, но ничего не сохраняет"),
+             ("delete-not-deleted", "DELETE отвечает 204, но товар остаётся")),
+            browser=False),
+    Mission("api-validation", "api", "Негативные проверки через parametrize", MEDIUM, 8,
+            "Неверные данные — 422 и ошибка у нужного поля. Один тест, много случаев.",
+            ("@pytest.mark.parametrize", "422"), False,
+            (("negative-price", "Принимается отрицательная цена"),
+             ("status-400", "Ошибки валидации отдаются с кодом 400 вместо 422"),
+             ("wrong-field", "Ошибка названия приходит в поле title вместо name")),
+            static_check=True, browser=False),
+    Mission("api-schema", "api", "Контракт ответа: схема списка", MEDIUM, 7,
+            "Проверь, что каждый товар каталога соответствует контракту: поля, типы, уникальные id.",
+            ("type(x) is int", "set"), False,
+            (("null-price", "У одного товара price равен null"),
+             ("id-string", "У одного товара id пришёл строкой"),
+             ("missing-field", "У одного товара нет поля in_stock"),
+             ("duplicate-id", "Два товара с одинаковым id")),
+            browser=False),
+    Mission("api-pagination", "api", "Пагинация: собрать весь каталог", HARD, 8,
+            "Пройди по страницам и проверь, что собрано ровно total товаров без дублей и пропусков.",
+            ("while", "page", "limit", "total"), False,
+            (("overlap", "Страницы пересекаются: последний товар страницы повторяется на следующей"),
+             ("last-page-lost", "Последняя неполная страница приходит пустой"),
+             ("total-wrong", "total больше, чем товаров на самом деле")),
+            browser=False),
+    Mission("api-idempotency", "api", "Повторный запрос и Idempotency-Key", HARD, 8,
+            "Повтор оплаты не должен создавать второй заказ. Проверь ключ идемпотентности.",
+            ("Idempotency-Key", "409"), False,
+            (("duplicate", "Ключ игнорируется: повтор создаёт второй заказ"),
+             ("repeat-201", "Повтор отвечает 201, как будто заказ создан заново"),
+             ("conflict-ignored", "Тот же ключ с другим телом не даёт 409")),
+            browser=False),
+    Mission("api-test-data", "api", "Данные для UI-теста через API", HARD, 9,
+            "Фикстура создаёт товар через API и удаляет после теста, а тест проверяет его в интерфейсе.",
+            ("@pytest.fixture", "yield", "page.request"), False,
+            (("stale-list", "Каталог в интерфейсе не показывает новые товары"),
+             ("wrong-price", "Интерфейс показывает цену без последней цифры")),
+            static_check=True),
+]
+
+# ---------- финальный проект: баги витрины /shop (см. api_shop.py и static/shop.js) ----------
+# Один и тот же баг может проверяться на нескольких этапах: мутант включает его для любой миссии capstone-*.
+
+SHOP_BUGS = {
+    "total-ignores-qty": "«Товары» в корзине считаются без учёта количества",
+    "badge-stale": "Счётчик корзины в шапке не обновляется после «В корзину»",
+    "remove-wrong-line": "«Удалить» убирает первую строку корзины, а не выбранную",
+    "new-product-hidden": "Каталог не показывает товары, созданные через API",
+    "search-case": "Поиск в каталоге учитывает регистр",
+    "add-wrong-qty": "«В корзину» кладёт две штуки вместо одной",
+    "order-without-delivery": "Сумма заказа в API — без стоимости доставки",
+    "cart-not-cleared": "После оформления заказа корзина не пустеет",
+    "wrong-order-number": "На странице заказа номер на единицу меньше, чем в API",
+    "email-no-domain-dot": "Email без точки в домене (user@mail) принимается",
+    "phone-short": "Телефон из 9 цифр после +7 принимается",
+    "name-one-letter": "Имя из одной буквы принимается",
+    "address-not-required": "Курьерская доставка оформляется без адреса",
+    "free-delivery-boundary": "Бесплатная доставка только от 5 001 ₽, а не от 5 000 ₽",
+    "free-delivery-before-discount": "Порог бесплатной доставки считается по сумме до скидки",
+    "promo-case": "Промокод sale10 строчными не принимается",
+    "discount-rounding": "Скидка округляется вверх, а не вниз",
+    "sort-desc-broken": "Сортировка «Сначала дороже» упорядочивает по возрастанию",
+    "orders-page-empty": "«Мои заказы» пусты, хотя заказы есть",
+}
+
+
+def shop_bugs(*names: str) -> tuple[tuple[str, str], ...]:
+    return tuple((name, SHOP_BUGS[name]) for name in names)
+
+
+MISSIONS += [
+    Mission("capstone-pages", "capstone", "Этап 1. Page Object магазина", MEDIUM, 20,
+            "Вход, каталог и корзина — три Page Object. Тест считает корзину и не содержит ни одного локатора.",
+            ("Page Object", "expect", "to_have_text"), autocheck=False, static_check=True,
+            mutants=shop_bugs("total-ignores-qty", "badge-stale", "remove-wrong-line")),
+    Mission("capstone-fixtures", "capstone", "Этап 2. Фикстуры: вход и данные через API", MEDIUM, 20,
+            "Вход без формы и свой товар через API с уборкой после теста — UI-тест только про то, что проверяет.",
+            ("pytest.fixture", "page.request", "add_init_script", "yield"), autocheck=False, static_check=True,
+            mutants=shop_bugs("new-product-hidden", "search-case", "add-wrong-qty")),
+    Mission("capstone-checkout", "capstone", "Этап 3. Оформление заказа: UI + API", HARD, 25,
+            "Сквозной сценарий до страницы заказа и сверка с тем, что сохранил сервер.",
+            ("e2e", "page.request", "UI + API"), autocheck=False, static_check=True,
+            mutants=shop_bugs("order-without-delivery", "cart-not-cleared", "wrong-order-number")),
+    Mission("capstone-validation", "capstone", "Этап 4. Негативные проверки формы", MEDIUM, 20,
+            "Неверные данные в форме заказа: один параметризованный тест на все случаи.",
+            ("pytest.mark.parametrize", "ids", "to_have_text"), autocheck=False, static_check=True,
+            mutants=shop_bugs("email-no-domain-dot", "phone-short", "name-one-letter", "address-not-required")),
+    Mission("capstone-boundaries", "capstone", "Этап 5. Границы: доставка и промокод", HARD, 25,
+            "Порог бесплатной доставки и скидка — граничные значения на данных, созданных под тест.",
+            ("граничные значения", "parametrize", "page.request"), autocheck=False, static_check=True,
+            mutants=shop_bugs("free-delivery-boundary", "free-delivery-before-discount", "promo-case",
+                              "discount-rounding")),
+    Mission("capstone-regression", "capstone", "Этап 6. Регресс перед релизом", HARD, 45,
+            "Набор тестов по требованиям, который ловит все баги релиза. Сдаётся файлом целиком.",
+            ("pytest.mark.smoke", "регресс", "test suite"), autocheck=False, static_check=True, suite=True,
+            mutants=shop_bugs(*SHOP_BUGS)),
+]
+
+# ---------- тестовые данные и БД (стенды — lab_db.py, база SQLite) ----------
+
+MISSIONS += [
+    Mission("db-registration", "data", "Регистрация: что легло в базу", MEDIUM, 10,
+            "UI говорит «готово» — а что на самом деле записалось в таблицу users?",
+            ("sqlite3", "SELECT", "uuid"), autocheck=False,
+            mutants=(("password-plain", "Пароль хранится открытым текстом"),
+                     ("email-not-normalized", "Email сохраняется как ввели, без приведения к нижнему регистру"),
+                     ("status-active", "Новый пользователь сразу активен, без подтверждения email"),
+                     ("role-admin", "Новый пользователь получает роль admin"))),
+    Mission("db-seed", "data", "Данные прямо в базе", MEDIUM, 12,
+            "Фикстура кладёт пользователя и заказы INSERT-ом и убирает их после теста.",
+            ("pytest.fixture", "INSERT", "yield", "DELETE"), autocheck=False, static_check=True,
+            mutants=(("status-label-swap", "Статусы «Оплачен» и «Новый» перепутаны"),
+                     ("paid-total-includes-cancelled", "В «Оплачено всего» попадают отменённые заказы"),
+                     ("ignores-user-filter", "Страница показывает заказы всех пользователей"))),
+    Mission("data-factory", "data", "Фабрика тестовых пользователей", HARD, 15,
+            "make_user(role=..., status=...) — и проверки доступа для каждой роли и статуса.",
+            ("factory fixture", "parametrize", "INSERT"), autocheck=False, static_check=True,
+            mutants=(("customer-sees-admin", "Обычный покупатель видит ссылку «Админка»"),
+                     ("blocked-can-login", "Заблокированный пользователь входит"),
+                     ("pending-can-login", "Пользователь без подтверждённого email входит"))),
+    Mission("db-transfer", "data", "Деньги не теряются: перевод между счетами", HARD, 15,
+            "Баланс в UI, строки в accounts и transfers — и неудачный перевод, который ничего не должен изменить.",
+            ("копейки", "атомарность", "SELECT"), autocheck=False,
+            mutants=(("float-rounding", "Сумма считается через float: 256,15 превращается в 256,14"),
+                     ("credit-missing", "Деньги списываются, но не зачисляются"),
+                     ("overdraft-allowed", "Можно перевести больше, чем есть на счёте"),
+                     ("partial-on-error", "При нехватке средств деньги всё равно списываются"))),
 ]
 
 MISSIONS_BY_SLUG = {m.slug: m for m in MISSIONS}
@@ -424,6 +600,19 @@ TRACKS = [
            "modify-response", "slow-network", "storage-state", "api-assertions", "parametrize",
            "page-object", "fixtures", "isolation", "trace-debug", "bug-boundary", "bug-sorting",
            "fix-sleeps", "visual-regression", "websocket-mock", "har-replay", "multi-user-chat")),
+    Track("api", "API-автотесты",
+          "Тесты API без браузера: от первого GET до пагинации, идемпотентности и данных для UI-тестов.",
+          ("api-get-item", "api-query-params", "api-auth-token", "api-crud", "api-validation", "api-schema",
+           "api-pagination", "api-idempotency", "api-assertions", "api-test-data")),
+    Track("data", "Тестовые данные и БД",
+          "Данные для тестов и проверки в базе: через API, INSERT-ом, фабрикой; независимость при параллельном "
+          "запуске и целостность денег.",
+          ("api-test-data", "isolation", "db-registration", "db-seed", "data-factory", "db-transfer")),
+    Track("capstone", "Финальный проект",
+          "Свой тестовый проект для учебного магазина: Page Object, фикстуры, UI + API, негатив, границы "
+          "и регресс, который ловит все баги релиза. Результат — готовый проект для портфолио.",
+          ("capstone-pages", "capstone-fixtures", "capstone-checkout", "capstone-validation",
+           "capstone-boundaries", "capstone-regression")),
 ]
 
 TRACKS_BY_ID = {t.id: t for t in TRACKS}

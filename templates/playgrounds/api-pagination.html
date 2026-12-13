@@ -1,0 +1,27 @@
+{% extends "playgrounds/_api.html" %}
+
+{% block brief %}
+<p>Большие списки отдаются страницами: <code>GET /api/shop/products?page=1&amp;limit=5</code> →
+  <code>{"items", "total", "page", "limit"}</code>. Баги пагинации — дубли и потерянные элементы на стыке страниц.</p>
+<ol>
+  <li>Собери все товары с <code>limit=5</code>, переходя по страницам, пока не придёт пустая страница.</li>
+  <li>Проверь: собрано ровно <code>total</code> товаров, <code>id</code> не повторяются и идут по возрастанию.</li>
+</ol>
+<p>Ограничь число страниц (скажем, 100): сломанная пагинация не должна зациклить тест.</p>
+<p class="muted">Зелёный прогон миссию не засчитывает: тест прогоняется на версиях API с подложенными багами и должен упасть на каждой. Список багов — в блоке проверки ниже.</p>
+{% endblock %}
+
+{% block hint %}
+<pre><code>items, page = [], 1
+while True:
+    data = api.get("/api/shop/products", params={"page": page, "limit": 5}).json()
+    if not data["items"]:
+        break
+    items += data["items"]
+    page += 1
+    assert page &lt; 100, "пагинация не заканчивается"</code></pre>
+<p>Сравнивай <code>len(items)</code> с <code>total</code>, а список <code>id</code> — с <code>sorted(set(ids))</code>:
+  так одной проверкой ловятся и дубли, и нарушенный порядок.</p>
+{% endblock %}
+
+{% block presets %}[{"label": "Страница 1", "method": "GET", "path": "/api/shop/products?page=1&limit=5"}, {"label": "Страница 5", "method": "GET", "path": "/api/shop/products?page=5&limit=5"}]{% endblock %}

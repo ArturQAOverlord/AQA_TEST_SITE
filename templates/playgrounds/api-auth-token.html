@@ -1,0 +1,23 @@
+{% extends "playgrounds/_api.html" %}
+
+{% block brief %}
+<p>Большинство API закрыто токеном: сначала логин, потом каждый запрос с заголовком
+  <code>Authorization: Bearer &lt;токен&gt;</code>. Проверять нужно и «пускает своих», и «не пускает чужих».</p>
+<ol>
+  <li><code>POST /api/shop/auth</code> с <code>{"username": "student", "password": "playwright123"}</code>: 200,
+    <code>token_type</code> — <code>Bearer</code>, <code>access_token</code> — непустая строка.</li>
+  <li><code>GET /api/shop/me</code> с токеном: 200, <code>username</code> — <code>student</code>.</li>
+  <li>Тот же запрос без заголовка и с <code>Bearer not-a-token</code> — оба раза 401.</li>
+  <li>Логин с неверным паролем — 401, токена в ответе нет.</li>
+</ol>
+<p class="muted">Зелёный прогон миссию не засчитывает: тест прогоняется на версиях API с подложенными багами и должен упасть на каждой. Список багов — в блоке проверки ниже.</p>
+{% endblock %}
+
+{% block hint %}
+<pre><code>token = api.post("/api/shop/auth", data={"username": "student", "password": "playwright123"}).json()["access_token"]
+me = api.get("/api/shop/me", headers={"Authorization": f"Bearer {token}"})</code></pre>
+<p><code>data=</code> со словарём отправляется как JSON. Заголовок можно задать и всему клиенту сразу:
+  <code>playwright.request.new_context(base_url=..., extra_http_headers={...})</code>.</p>
+{% endblock %}
+
+{% block presets %}[{"label": "Получить токен", "method": "POST", "path": "/api/shop/auth", "body": {"username": "student", "password": "playwright123"}}, {"label": "Кто я", "method": "GET", "path": "/api/shop/me"}, {"label": "Неверный пароль", "method": "POST", "path": "/api/shop/auth", "body": {"username": "student", "password": "wrong"}}]{% endblock %}

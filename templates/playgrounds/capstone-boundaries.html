@@ -1,0 +1,34 @@
+{% extends "playgrounds/_capstone.html" %}
+
+{% block brief %}
+<p><b>Этап 5.</b> Граничные значения. По требованиям курьер бесплатен, если сумма <b>после скидки</b> от 5 000 ₽
+  включительно, а промокод <code>SALE10</code> даёт 10%, округлённые вниз до рубля, и не зависит от регистра.</p>
+<p>Товаров с подходящими ценами в витрине нет — создай их через API под каждый случай (и удали после теста).
+  Один параметризованный тест, минимум 4 случая:</p>
+<table>
+  <tr><th>Товар</th><th>Промокод</th><th>Скидка в корзине</th><th>Курьер</th></tr>
+  <tr><td>4 999 ₽</td><td>—</td><td>0 ₽</td><td>390 ₽</td></tr>
+  <tr><td>5 000 ₽</td><td>—</td><td>0 ₽</td><td>бесплатно</td></tr>
+  <tr><td>5 555 ₽</td><td><code>" sale10 "</code></td><td>−555 ₽</td><td>бесплатно</td></tr>
+  <tr><td>5 500 ₽</td><td><code>SALE10</code></td><td>−550 ₽</td><td>390 ₽</td></tr>
+</table>
+<p>Промокод вводи на странице корзины, стоимость доставки проверяй на <code>/shop/checkout</code> после выбора
+  «Курьер». Подумай, какую ошибку реализации ловит каждая строка: например, 5 555 − 555 = ровно 5 000.</p>
+{% endblock %}
+
+{% block hint %}
+<pre><code>@pytest.fixture
+def make_product(page: Page, token: str):
+    created = []
+
+    def make(price: int) -> dict:
+        resp = page.request.post("/api/shop/products", headers=..., data={...})
+        created.append(resp.json()["id"])
+        return resp.json()
+
+    yield make
+    for product_id in created:
+        page.request.delete(f"/api/shop/products/{product_id}", headers=...)</code></pre>
+<p>Фикстура-фабрика: тест сам решает, сколько данных и каких ему нужно, а уборка всё равно гарантирована.
+  Знак скидки — настоящий минус «−», как на странице.</p>
+{% endblock %}

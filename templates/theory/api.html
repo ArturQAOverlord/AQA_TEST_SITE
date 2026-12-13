@@ -1,0 +1,14 @@
+<p>API-тест работает без браузера: <code>playwright.request.new_context(base_url=...)</code> даёт HTTP-клиент
+  <code>APIRequestContext</code> с методами <code>get</code>, <code>post</code>, <code>patch</code>, <code>delete</code>.
+  Словарь в <code>data=</code> уходит как JSON, <code>params=</code> — строка запроса, <code>headers=</code> — заголовки.
+  <code>page.request</code> — такой же клиент, но с cookies браузера: им удобно готовить данные для UI-теста.</p>
+<p>Что проверять в ответе:</p>
+<ul>
+  <li><b>точный статус</b> — <code>response.status == 201</code>; <code>expect(response).to_be_ok()</code> проверяет лишь диапазон 2xx;</li>
+  <li><b>заголовки</b> — <code>Content-Type</code>, <code>Location</code> (имена в <code>response.headers</code> в нижнем регистре);</li>
+  <li><b>тело и типы</b> — <code>"1490"</code> и <code>1490</code> для фронтенда не одно и то же, а <code>isinstance(True, int)</code> в Python истинно;</li>
+  <li><b>результат действия</b> — после POST, PATCH и DELETE сделай отдельный GET: ответ на изменение — только обещание сервера.</li>
+</ul>
+<p>Негативные проверки не менее важны позитивных: без токена — 401, неверные данные — 422 с ошибкой у нужного поля.
+  Много однотипных случаев — это <code>@pytest.mark.parametrize</code>. Данные теста должны быть уникальными
+  (<code>uuid4</code>) и убираться за собой: фикстура с <code>yield</code> удаляет созданное даже после падения теста.</p>

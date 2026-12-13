@@ -1,0 +1,27 @@
+{% extends "playgrounds/_api.html" %}
+
+{% block brief %}
+<p>Контракт — это обещание формы ответа: какие поля, каких типов. Фронтенд упадёт от <code>null</code> в цене так же,
+  как от отсутствующего поля, поэтому контракт проверяют у <b>каждого</b> элемента списка.</p>
+<p><code>GET /api/shop/products?limit=50</code> отдаёт весь каталог. Для каждого товара проверь:</p>
+<ul>
+  <li>поля ровно <code>id</code>, <code>name</code>, <code>price</code>, <code>category</code>, <code>in_stock</code>;</li>
+  <li><code>id</code> и <code>price</code> — целые числа, <code>price</code> больше 0; <code>name</code> — непустая строка;
+    <code>category</code> — одна из books, electronics, home; <code>in_stock</code> — <code>true</code>/<code>false</code>;</li>
+  <li>все <code>id</code> уникальны.</li>
+</ul>
+<p>Сообщение ассерта должно называть товар: по падению сразу видно, какой элемент нарушил контракт.</p>
+<p class="muted">Зелёный прогон миссию не засчитывает: тест прогоняется на версиях API с подложенными багами и должен упасть на каждой. Список багов — в блоке проверки ниже.</p>
+{% endblock %}
+
+{% block hint %}
+<pre><code>SCHEMA = {"id": int, "name": str, "price": int, "category": str, "in_stock": bool}
+for item in items:
+    assert set(item) == set(SCHEMA), item
+    for field, kind in SCHEMA.items():
+        assert type(item[field]) is kind, f"{field} у {item}"</code></pre>
+<p>Почему <code>type(x) is int</code>, а не <code>isinstance</code>: в Python <code>isinstance(True, int)</code> — истина.
+  В реальных проектах для этого берут pydantic или jsonschema; здесь хватит словаря типов.</p>
+{% endblock %}
+
+{% block presets %}[{"label": "Весь каталог", "method": "GET", "path": "/api/shop/products?limit=50"}]{% endblock %}

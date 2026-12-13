@@ -1,0 +1,10 @@
+{% extends "shop/base.html" %}
+{% block title %}Требования{% endblock %}
+{% block content %}
+<article class="panel spec">
+  <h1>Требования к магазину</h1>
+  <p class="muted">По этим требованиям пишутся тесты финального проекта. Всё, что расходится с ними, — баг.</p>
+  {% include "shop/_spec.html" %}
+  {% include "shop/_api.html" %}
+</article>
+{% endblock %}

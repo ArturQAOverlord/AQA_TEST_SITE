@@ -1,0 +1,37 @@
+{% extends "shop/base.html" %}
+{% block title %}Оформление заказа{% endblock %}
+{% block content %}
+<h1>Оформление заказа</h1>
+<div class="cart-layout">
+  <form class="panel" id="checkout-form" novalidate>
+    <div class="field"><label for="name">Имя</label><input id="name" autocomplete="name" aria-describedby="name-error">
+      <p class="field-error" id="name-error"></p></div>
+    <div class="field"><label for="email">Email</label><input id="email" type="email" autocomplete="email" aria-describedby="email-error">
+      <p class="field-error" id="email-error"></p></div>
+    <div class="field"><label for="phone">Телефон</label><input id="phone" type="tel" placeholder="+7 999 123-45-67" autocomplete="tel" aria-describedby="phone-error">
+      <p class="field-error" id="phone-error"></p></div>
+    <fieldset class="field" id="delivery" aria-describedby="delivery-error">
+      <legend>Доставка</legend>
+      <label class="inline"><input type="radio" name="delivery" value="courier"> Курьер</label>
+      <label class="inline"><input type="radio" name="delivery" value="pickup"> Самовывоз</label>
+      <p class="field-error" id="delivery-error"></p>
+    </fieldset>
+    <div class="field" id="address-field"><label for="address">Адрес</label><textarea id="address" rows="2" aria-describedby="address-error"></textarea>
+      <p class="field-error" id="address-error"></p></div>
+    <p class="error" role="alert" id="form-error"></p>
+    <button class="primary" type="submit">Подтвердить заказ</button>
+  </form>
+  <aside class="panel summary">
+    <h2>Ваш заказ</h2>
+    <ul id="checkout-items"></ul>
+    <dl>
+      <dt>Товары</dt><dd data-testid="cart-subtotal" id="cart-subtotal"></dd>
+      <dt>Скидка</dt><dd data-testid="cart-discount" id="cart-discount"></dd>
+      <dt>Доставка</dt><dd data-testid="delivery-cost" id="delivery-cost"></dd>
+      <dt>К оплате</dt><dd data-testid="to-pay" id="to-pay" class="total"></dd>
+    </dl>
+    <p class="muted" id="promo-applied"></p>
+    <p id="cart-total" hidden></p>
+  </aside>
+</div>
+{% endblock %}

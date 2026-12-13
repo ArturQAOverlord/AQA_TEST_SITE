@@ -1,0 +1,62 @@
+{% extends "play.html" %}
+
+{% block brief %}
+<p>Форма регистрации отвечает «Проверьте почту» — но интерфейс не покажет, что именно записалось в базу.
+  Такие баги находит только проверка в таблице.</p>
+<ol>
+  <li>Зарегистрируйся через форму с уникальным email, в котором есть <b>заглавные</b> буквы
+    (например, <code>Test.{uuid}@Lab.Test</code>), именем и паролем от 8 символов.</li>
+  <li>Дождись сообщения об успехе, затем найди пользователя в <code>users</code> и проверь по требованиям:
+    <ul>
+      <li>email хранится в нижнем регистре;</li>
+      <li>пароль не хранится открытым текстом — в <code>password_hash</code> лежит <code>sha256$…</code>;</li>
+      <li>статус <code>pending</code> — до подтверждения email;</li>
+      <li>роль <code>customer</code>.</li>
+    </ul>
+  </li>
+  <li>Убери пользователя за собой (<code>DELETE</code>).</li>
+</ol>
+{% include "playgrounds/_db_schema.html" %}
+{% endblock %}
+
+{% block hint %}
+<pre><code>email = f"Test.{uuid.uuid4().hex[:8]}@Lab.Test"
+...
+expect(page.get_by_role("status")).to_contain_text("Проверьте почту")
+row = db.execute("SELECT * FROM users WHERE email = ?", (email.lower(),)).fetchone()
+assert row is not None, "пользователь не сохранён (или email не приведён к нижнему регистру)"
+assert row["status"] == "pending"</code></pre>
+<p>Значения в SQL передавай параметрами (<code>?</code>), а не f-строкой — так же, как защищаются от SQL-инъекций.
+  Проверять базу надо <b>после</b> ответа сервера: сначала дождись сообщения на странице.</p>
+{% endblock %}
+
+{% block content %}
+<form class="panel" id="form" style="max-width: 380px" novalidate>
+  <h2>Регистрация</h2>
+  <div class="field"><label for="email">Email</label><input id="email" type="email" autocomplete="off"></div>
+  <div class="field"><label for="name">Имя</label><input id="name" autocomplete="off"></div>
+  <div class="field"><label for="password">Пароль</label><input id="password" type="password" autocomplete="new-password"></div>
+  <p class="error" role="alert" id="err"></p>
+  <button class="primary" type="submit">Зарегистрироваться</button>
+</form>
+<p role="status" id="done" class="success-text"></p>
+{% endblock %}
+
+{% block script %}
+<script>
+  const form = document.getElementById('form');
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    const err = document.getElementById('err');
+    err.textContent = '';
+    const value = id => document.getElementById(id).value;
+    const r = await fetch('/api/db/register', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: value('email'), name: value('name'), password: value('password') }) });
+    const data = await r.json();
+    if (!r.ok) { err.textContent = data.error || Object.values(data.errors).join('. '); return; }
+    form.hidden = true;
+    document.getElementById('done').textContent = `Готово! Проверьте почту ${value('email').trim()} — там ссылка для подтверждения.`;
+    Lab.success();
+  });
+</script>
+{% endblock %}

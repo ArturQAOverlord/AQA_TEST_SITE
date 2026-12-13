@@ -1,0 +1,75 @@
+{% extends "play.html" %}
+
+{% block brief %}
+<p>Доступ зависит от роли и статуса пользователя. Чтобы проверить все сочетания, нужны пользователи с разными
+  ролями и статусами — фабрика тестовых данных делает их одной строкой.</p>
+<ol>
+  <li>Фикстура-фабрика <code>make_user(role="customer", status="active")</code>: вставляет в <code>users</code>
+    пользователя с уникальным email, известным паролем (хэш — как в схеме ниже) и переданными полями, возвращает
+    email и пароль. Всех созданных удаляет после теста.</li>
+  <li>Один параметризованный тест на правила входа (<code>/play/data-factory</code>):
+    <ul>
+      <li><code>admin</code> + <code>active</code> — вход, приветствие с именем и ссылка «Админка»;</li>
+      <li><code>customer</code> + <code>active</code> — вход, но <b>без</b> ссылки «Админка»;</li>
+      <li><code>blocked</code> — «Учётная запись заблокирована»;</li>
+      <li><code>pending</code> — «Подтвердите email — ссылка в письме».</li>
+    </ul>
+  </li>
+</ol>
+<p>Структура проверяется разбором кода: фикстура отдаёт функцию-фабрику и удаляет созданное после <code>yield</code>.</p>
+{% include "playgrounds/_db_schema.html" %}
+{% endblock %}
+
+{% block hint %}
+<pre><code>@pytest.fixture
+def make_user(db):
+    created = []
+
+    def make(role="customer", status="active"):
+        email = f"user-{uuid.uuid4().hex[:8]}@lab.test"
+        password = "Secret123"
+        db.execute("INSERT INTO users (email, name, password_hash, status, role) VALUES (?, ?, ?, ?, ?)",
+                   (email, "Тест", "sha256$" + hashlib.sha256(password.encode()).hexdigest(), status, role))
+        created.append(email)
+        return email, password
+
+    yield make
+    for email in created:
+        db.execute("DELETE FROM users WHERE email = ?", (email,))</code></pre>
+<p>В parametrize удобно держать и данные, и ожидание: <code>("admin", "active", True)</code>,
+  <code>("customer", "blocked", "Учётная запись заблокирована")</code>.</p>
+{% endblock %}
+
+{% block content %}
+<form class="panel" id="form" style="max-width: 380px">
+  <h2>Вход</h2>
+  <div class="field"><label for="email">Email</label><input id="email" type="email" autocomplete="off"></div>
+  <div class="field"><label for="password">Пароль</label><input id="password" type="password"></div>
+  <p class="error" role="alert" id="err"></p>
+  <button class="primary" type="submit">Войти</button>
+</form>
+<nav class="panel row" id="cabinet" hidden aria-label="Кабинет">
+  <span id="hello"></span>
+  <a href="#orders">Мои заказы</a>
+  <a href="#admin" id="admin-link" hidden>Админка</a>
+</nav>
+{% endblock %}
+
+{% block script %}
+<script>
+  document.getElementById('form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const err = document.getElementById('err');
+    err.textContent = '';
+    const r = await fetch('/api/db/login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: document.getElementById('email').value, password: document.getElementById('password').value }) });
+    const data = await r.json();
+    if (!r.ok) { err.textContent = data.error; return; }
+    document.getElementById('form').hidden = true;
+    document.getElementById('hello').textContent = `Здравствуйте, ${data.name}!`;
+    document.getElementById('admin-link').hidden = !data.admin;
+    document.getElementById('cabinet').hidden = false;
+    Lab.success();
+  });
+</script>
+{% endblock %}

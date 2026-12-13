@@ -14,6 +14,9 @@
       <a href="{{ url_for('index') }}#tracks">Треки</a>
       <a href="{{ url_for('index') }}#catalog">Миссии</a>
       <a href="{{ url_for('qa_index') }}">Manual QA</a>
+      <a href="{{ url_for('locators') }}">Локаторы</a>
+      <a href="{{ url_for('interview_page') }}">Собеседование</a>
+      <a href="{{ url_for('review_page') }}" id="nav-review">Повторение{% if review_due %} <span class="nav-badge" aria-label="пора повторить: {{ review_due }}">{{ review_due }}</span>{% endif %}</a>
       <a href="{{ url_for('cheatsheet') }}">Шпаргалка</a>
       <a href="{{ url_for('index') }}#how">Как пользоваться</a>
     </nav>

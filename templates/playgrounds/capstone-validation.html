@@ -1,0 +1,31 @@
+{% extends "playgrounds/_capstone.html" %}
+
+{% block brief %}
+<p><b>Этап 4.</b> Негативные проверки формы оформления заказа. Один параметризованный тест: в каждом случае
+  неверно <b>одно</b> поле, остальные заполнены правильно, доставка — «Курьер».</p>
+<p>Ожидается: под полем появляется ошибка из требований, страница остаётся <code>/shop/checkout</code>,
+  а заказ не создан (<code>GET /api/shop/purchases</code> возвращает пустой список).</p>
+<p>Обязательные случаи — те, на которых чаще всего ошибаются реализации:</p>
+<ul>
+  <li>имя из одной буквы;</li>
+  <li>email без точки в домене — <code>ivan@mail</code>;</li>
+  <li>телефон на одну цифру короче — <code>+7 999 123-45-6</code>;</li>
+  <li>курьерская доставка без адреса.</li>
+</ul>
+<p>Структура: <code>@pytest.mark.parametrize</code> минимум на 4 случая с понятными именами
+  (<code>ids=[...]</code> или <code>pytest.param(..., id="...")</code>) — по ним в отчёте сразу видно, что сломалось.</p>
+{% endblock %}
+
+{% block hint %}
+<pre><code>@pytest.mark.parametrize(("field", "value", "error"), [
+    pytest.param("name", "Я", "Имя — от 2 до 50 символов", id="name-one-letter"),
+    ...
+])
+def test_capstone_validation(logged_in, shop_api, field, value, error):
+    shop_api.add_to_cart(1)
+    checkout = CheckoutPage(logged_in).open()
+    checkout.fill(**{**CUSTOMER, field: value}).choose("Курьер").submit()
+    expect(checkout.error_for(field)).to_have_text(error)</code></pre>
+<p>Ошибка поля лежит в элементе с id <code>&lt;поле&gt;-error</code> (<code>name-error</code>, <code>email-error</code>…),
+  тексты ошибок — в требованиях. <code>{**CUSTOMER, field: value}</code> — верные данные, в которых заменено одно поле.</p>
+{% endblock %}

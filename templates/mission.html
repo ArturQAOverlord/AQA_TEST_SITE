@@ -34,12 +34,22 @@
 
     {% if not mission.autocheck and mission.kind == "normal" %}
     <div class="note">
-      Песочница засчитывает только действие из задания — главное здесь твои <code>expect()</code>.
-      Насколько они хороши, покажет проверка ниже.
+      {% if mission.category == "capstone" %}
+      Этап засчитывает проверка ниже: verify.py запускает {{ "весь файл" if mission.suite else "тест" }} на исправном
+      магазине и на версиях с багами — на каждой версии с багом {{ "хотя бы один тест" if mission.suite else "тест" }}
+      должен упасть. Ещё проверяется структура кода — требования к ней в задании.
+      {% elif not mission.browser %}
+      Тест работает без браузера, через HTTP-клиент Playwright. Зелёный прогон миссию не засчитывает: её засчитает
+      проверка мутантами ниже — на исправном API тест должен пройти, а на каждой версии с багом упасть.
+      {% else %}
+      Песочница отмечает только действие из задания — главное здесь твои <code>expect()</code>.
+      Зелёный прогон миссию не засчитывает: её засчитает проверка мутантами ниже.
+      {% endif %}
     </div>
     {% endif %}
 
-    <section class="editor-box" id="editor-box" data-slug="{{ mission.slug }}" data-kind="{{ mission.kind }}">
+    <section class="editor-box" id="editor-box" data-slug="{{ mission.slug }}" data-kind="{{ mission.kind }}"
+      data-browser="{{ 'true' if mission.browser else 'false' }}">
       <div class="editor-head">
         <h3>Твой тест</h3>
         <span class="muted editor-file" title="Этот же файл можно открыть в IDE">
@@ -49,8 +59,10 @@
       <textarea id="code" spellcheck="false" aria-label="Код теста">{{ editor_code }}</textarea>
       <div class="editor-toolbar">
         <button class="btn-primary" type="button" id="run">▶ Запустить</button>
+        {% if mission.browser %}
         <label class="inline muted" title="Пауза 0,3 с перед каждым действием, чтобы было видно клики и ввод"><input type="checkbox" id="slow" checked> замедлить</label>
-        {% if not headless_only %}
+        {% endif %}
+        {% if mission.browser and not headless_only %}
         <label class="inline muted"><input type="checkbox" id="headed"> отдельным окном</label>
         {% endif %}
         <span class="spacer"></span>
@@ -159,19 +171,28 @@
   <section class="mission-preview">
     <div class="preview-tabs" role="tablist" aria-label="Правая панель">
       <button type="button" role="tab" id="tab-sandbox" aria-selected="true" aria-controls="sandbox-pane">Песочница</button>
-      <button type="button" role="tab" id="tab-video" aria-selected="false" aria-controls="video-pane" disabled>▶ Прогон теста</button>
+      <button type="button" role="tab" id="tab-video" aria-selected="false" aria-controls="video-pane" disabled>{{ "▶ Прогон теста" if mission.browser else "📡 Запросы теста" }}</button>
     </div>
     <div id="sandbox-pane" role="tabpanel" aria-labelledby="tab-sandbox">
     <div class="preview-bar">
-      <span class="url">/play/{{ mission.slug }}</span>
+      <span class="url">{{ preview_url or "/play/" ~ mission.slug }}</span>
       <span>
         <button class="btn-ghost" id="reload-preview" type="button">↻</button>
-        <a class="btn-ghost" href="{{ url_for('playground', slug=mission.slug) }}" target="_blank">Открыть отдельно ↗</a>
+        <a class="btn-ghost" href="{{ preview_url or url_for('playground', slug=mission.slug) }}" target="_blank">Открыть отдельно ↗</a>
       </span>
     </div>
+    {% if mission.category == "capstone" %}
+    <p class="preview-hint">Учебный магазин — стенд всего финального проекта. Требования, по которым пишутся тесты, —
+      на странице <a href="{{ url_for('shop_spec') }}" target="_blank">«Требования»</a>. После «▶ Запустить» здесь
+      откроется вкладка «Прогон теста» с экраном браузера теста.</p>
+    {% elif mission.browser %}
     <p class="preview-hint">Это твоя копия страницы — изучай её и ищи локаторы. Тест работает в своём браузере:
       после «▶ Запустить» здесь откроется вкладка «Прогон теста» с его экраном в реальном времени.</p>
-    <iframe id="preview" src="{{ url_for('playground', slug=mission.slug) }}" title="Песочница"></iframe>
+    {% else %}
+    <p class="preview-hint">Справочник API и консоль для пробных запросов. После «▶ Запустить» здесь откроется
+      журнал: какие запросы отправил твой тест и что ответил сервер.</p>
+    {% endif %}
+    <iframe id="preview" src="{{ preview_url or url_for('playground', slug=mission.slug) }}" title="Песочница"></iframe>
     </div>
     <div id="video-pane" class="video-pane" role="tabpanel" aria-labelledby="tab-video" hidden></div>
   </section>
@@ -184,6 +205,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/hint/show-hint.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/matchbrackets.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/comment/comment.min.js"></script>
+<script src="{{ url_for('static', filename='hints.js') }}"></script>
 <script src="{{ url_for('static', filename='editor.js') }}"></script>
 <script>
   document.querySelectorAll('.copy').forEach(btn => btn.addEventListener('click', async () => {

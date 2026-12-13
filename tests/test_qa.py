@@ -31,7 +31,8 @@ def test_qa_bank_is_consistent():
     assert levels == sorted(levels), "трек должен идти от простых тестов к сложным"
     for quiz in QUIZZES:
         assert quiz.topic in TOPICS_BY_ID
-        assert len(quiz.questions) >= 5, quiz.slug
+        assert quiz.size >= 5, quiz.slug
+        assert not (quiz.tasks and quiz.questions), f"{quiz.slug}: либо вопросы, либо SQL-задания"
         for q in quiz.questions:
             assert q.explanation.strip(), q.id
             if q.kind == "single":

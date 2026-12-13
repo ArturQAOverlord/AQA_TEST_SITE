@@ -1,0 +1,32 @@
+{% extends "playgrounds/_api.html" %}
+
+{% block brief %}
+<p>Фильтры и поиск передаются в строке запроса. Склеивать её вручную не нужно: передай словарь в <code>params=</code>,
+  клиент сам закодирует кириллицу и спецсимволы.</p>
+<p>Запрос идёт в список <code>/api/shop/products</code>, а не в <code>/api/shop/products/{id}</code>: у карточки
+  одного товара параметров нет, она их молча игнорирует. Ответ списка — одна страница каталога:</p>
+<pre><code>{
+  "items": [                     ← товары этой страницы, каждый — как в /products/{id}
+    {"id": 1, "name": "Чистый код", "price": 1490, "category": "books", "in_stock": true},
+    ...
+  ],
+  "total": 3,                    ← сколько всего товаров подошло под фильтр
+  "page": 1,                     ← номер страницы
+  "limit": 10                    ← товаров на странице
+}</code></pre>
+<ol>
+  <li><code>GET /api/shop/products</code> с <code>category=books</code>: статус 200, <code>total</code> — 3,
+    в <code>items</code> ровно 3 товара, и все из категории <code>books</code>.</li>
+  <li>Поиск <code>q=мышь</code> (строчными) находит ровно один товар — «Мышь беспроводная».</li>
+</ol>
+<p class="muted">Зелёный прогон миссию не засчитывает: тест прогоняется на версиях API с подложенными багами и должен упасть на каждой. Список багов — в блоке проверки ниже.</p>
+{% endblock %}
+
+{% block hint %}
+<pre><code>response = api.get("/api/shop/products", params={"category": "books"})
+data = response.json()
+assert {p["category"] for p in data["items"]} == {"books"}</code></pre>
+<p>Проверка «все товары из категории» на пустом списке тоже пройдёт — поэтому проверяй и количество.</p>
+{% endblock %}
+
+{% block presets %}[{"label": "Книги", "method": "GET", "path": "/api/shop/products?category=books"}, {"label": "Поиск «мышь»", "method": "GET", "path": "/api/shop/products?q=%D0%BC%D1%8B%D1%88%D1%8C"}]{% endblock %}

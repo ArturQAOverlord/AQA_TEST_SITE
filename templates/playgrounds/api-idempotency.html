@@ -1,0 +1,25 @@
+{% extends "playgrounds/_api.html" %}
+
+{% block brief %}
+<p>Сеть ненадёжна: клиент не дождался ответа и повторил оплату. Сервер должен узнать повтор по заголовку
+  <code>Idempotency-Key</code> и не создать второй заказ.</p>
+<ol>
+  <li>Получи токен. <code>POST /api/shop/orders</code> с уникальным <code>Idempotency-Key</code> и телом
+    <code>{"product_id": 1, "qty": 2}</code> — 201, <code>total</code> — 2980.</li>
+  <li>Тот же запрос ещё раз — <b>200</b> и тот же <code>id</code>.</li>
+  <li><code>GET /api/shop/orders</code> — ровно один заказ.</li>
+  <li>Тот же ключ, но <code>qty</code> 3 — <b>409</b>.</li>
+  <li>Новый ключ — 201, новый <code>id</code>, заказов стало два.</li>
+</ol>
+<p class="muted">Зелёный прогон миссию не засчитывает: тест прогоняется на версиях API с подложенными багами и должен упасть на каждой. Список багов — в блоке проверки ниже.</p>
+{% endblock %}
+
+{% block hint %}
+<pre><code>key = str(uuid.uuid4())
+first = api.post("/api/shop/orders", data=body, headers={**auth, "Idempotency-Key": key})
+again = api.post("/api/shop/orders", data=body, headers={**auth, "Idempotency-Key": key})
+assert again.json()["id"] == first.json()["id"]</code></pre>
+<p>Ключ генерируй через <code>uuid4()</code>: тест не должен зависеть от данных прошлых прогонов.</p>
+{% endblock %}
+
+{% block presets %}[{"label": "Получить токен", "method": "POST", "path": "/api/shop/auth", "body": {"username": "student", "password": "playwright123"}}, {"label": "Заказ с ключом", "method": "POST", "path": "/api/shop/orders", "body": {"product_id": 1, "qty": 2}, "key": "demo-key-1"}, {"label": "Тот же ключ, qty 3", "method": "POST", "path": "/api/shop/orders", "body": {"product_id": 1, "qty": 3}, "key": "demo-key-1"}, {"label": "Мои заказы", "method": "GET", "path": "/api/shop/orders"}]{% endblock %}

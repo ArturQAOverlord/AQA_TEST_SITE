@@ -1,0 +1,27 @@
+{% extends "playgrounds/_api.html" %}
+
+{% block brief %}
+<p>API-тест — тот же pytest, только вместо браузера HTTP-клиент. В Playwright это <code>APIRequestContext</code>:
+  шаблон теста уже создаёт его фикстурой <code>api</code>, относительные пути считаются от адреса сайта.</p>
+<ol>
+  <li><code>GET /api/shop/products/1</code>: статус ровно <b>200</b>, заголовок <code>Content-Type</code> начинается
+    с <code>application/json</code>.</li>
+  <li>Тело: <code>id</code> — 1, <code>name</code> — «Чистый код», <code>price</code> — <b>число</b> 1490,
+    <code>category</code> — <code>books</code>, <code>in_stock</code> — <code>true</code>.</li>
+  <li><code>GET /api/shop/products/999</code>: статус <b>404</b>, в теле есть поле <code>error</code>.</li>
+</ol>
+<p class="muted">Зелёный прогон миссию не засчитывает: тест прогоняется на версиях API с подложенными багами и должен упасть на каждой. Список багов — в блоке проверки ниже.</p>
+{% endblock %}
+
+{% block hint %}
+<pre><code>response = api.get("/api/shop/products/1")
+assert response.status == 200
+assert response.headers["content-type"].startswith("application/json")
+product = response.json()
+assert product == {"id": 1, "name": "Чистый код", ...}</code></pre>
+<p>Имена заголовков в <code>response.headers</code> — в нижнем регистре. <code>expect(response).to_be_ok()</code> пропустит
+  и 201: это проверка диапазона 2xx, точный код проверяй через <code>response.status</code>. Сравнение словаря целиком
+  ловит и неверные значения, и неверные типы: <code>"1490" != 1490</code>.</p>
+{% endblock %}
+
+{% block presets %}[{"label": "Товар 1", "method": "GET", "path": "/api/shop/products/1"}, {"label": "Товар 999", "method": "GET", "path": "/api/shop/products/999"}]{% endblock %}

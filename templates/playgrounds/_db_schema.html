@@ -1,0 +1,13 @@
+{# Схема таблиц стендов Test Data & DB — подключается в конец задания #}
+<details class="db-schema">
+  <summary>Таблицы базы стенда</summary>
+  <pre><code>users(id, email UNIQUE, name, password_hash, status, role, created_at)
+  status: pending | active | blocked     role: customer | admin
+  password_hash: "sha256$" + sha256(пароль).hexdigest()
+orders(id, user_id → users.id, number, status, total_cents)
+  status: new | paid | cancelled         суммы — в копейках
+accounts(id, owner, title, balance_cents)
+transfers(id, from_id → accounts.id, to_id → accounts.id, amount_cents, created_at)</code></pre>
+  <p>Путь к файлу SQLite отдаёт <code>GET /api/db/info</code> — фикстура <code>db</code> в заготовке уже подключается.
+    База общая для всех тестов: работай только со своими данными (уникальный email или владелец) и убирай их.</p>
+</details>

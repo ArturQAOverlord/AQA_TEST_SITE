@@ -1,0 +1,15 @@
+{% extends "play.html" %}
+{# Общий шаблон этапов финального проекта: стенд — витрина /shop, а /play/<slug> лишь ведёт к ней #}
+{% block content %}
+<div class="panel stack">
+  <h2>Финальный проект: учебный магазин</h2>
+  <p>Стенд всех этапов — витрина <a href="{{ url_for('shop_catalog') }}">/shop</a>: вход, каталог, корзина,
+    оформление заказа и «Мои заказы». Требования, по которым пишутся тесты, и справка по API —
+    на странице <a href="{{ url_for('shop_spec') }}">/shop/spec</a>.</p>
+  <p class="row">
+    <a class="btn primary" href="{{ url_for('shop_catalog') }}">Открыть магазин</a>
+    <a class="btn" href="{{ url_for('shop_spec') }}">Требования</a>
+  </p>
+</div>
+{% endblock %}
+{% block status_text %}🧪 Этап засчитывает проверка verify.py: тест должен пройти на исправном магазине и упасть на каждой версии с багом{% endblock %}

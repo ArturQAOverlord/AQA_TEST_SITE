@@ -1,0 +1,61 @@
+/* Витрина учебного магазина /shop — поверх play.css */
+.shop-header { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; padding: 12px 24px;
+  background: #fff; border-bottom: 1px solid #dde2ec; }
+.shop-logo { font-weight: 700; color: #1f2430; text-decoration: none; }
+.shop-header nav { display: flex; gap: 16px; flex-wrap: wrap; }
+.shop-header nav a { color: #2d6cdf; text-decoration: none; }
+.shop-header nav a:hover { text-decoration: underline; }
+.user-area { margin-left: auto; display: flex; gap: 10px; align-items: center; }
+.badge { display: inline-block; min-width: 22px; padding: 0 6px; border-radius: 11px; background: #2d6cdf;
+  color: #fff; font-size: 12px; text-align: center; }
+.shop-main { flex: 1; padding: 24px; max-width: 1080px; width: 100%; margin: 0 auto; }
+.panel { background: #fff; border: 1px solid #dde2ec; border-radius: 12px; padding: 20px; }
+.narrow { max-width: 380px; }
+.muted { color: #6b7385; }
+.error, .field-error { color: #cf222e; margin: 4px 0 0; font-size: 13px; min-height: 0; }
+.field-error:empty, .error:empty { display: none; }
+.ok { color: #1a7f37; margin: 4px 0 0; font-size: 13px; }
+.ok:empty { display: none; }
+button.link { background: none; border: none; color: #2d6cdf; padding: 0; }
+button.link.danger { color: #cf222e; }
+.btn { display: inline-block; text-decoration: none; text-align: center; }
+
+.filters .field { margin-bottom: 0; }
+.filters input, .filters select { min-width: 180px; }
+.products { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; margin-top: 12px; }
+.product { background: #fff; border: 1px solid #dde2ec; border-radius: 12px; padding: 14px;
+  display: flex; flex-direction: column; gap: 8px; }
+.product h3 { font-size: 15px; margin: 0; flex: 1; }
+.product .price { font-weight: 700; margin: 0; }
+
+.cart-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start; }
+table.cart { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid #dde2ec; border-radius: 12px; }
+table.cart th, table.cart td { padding: 10px 12px; border-bottom: 1px solid #eef1f6; text-align: left; }
+table.cart td.qty { white-space: nowrap; }
+table.cart td.qty button { padding: 2px 10px; }
+table.cart td.qty span { display: inline-block; min-width: 28px; text-align: center; }
+.summary dl { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; margin: 14px 0; }
+.summary dd { margin: 0; text-align: right; }
+.summary .total { font-weight: 700; font-size: 18px; }
+.summary .btn { width: 100%; }
+.promo input { min-width: 0; width: 100%; }
+fieldset.field { border: none; padding: 0; }
+fieldset.field legend { font-size: 13px; color: #59617a; margin-bottom: 4px; }
+fieldset.field .inline { margin-right: 16px; }
+#checkout-form input, #checkout-form textarea { width: 100%; max-width: 420px; }
+#order dl { display: grid; grid-template-columns: max-content auto; gap: 6px 16px; }
+#order dd { margin: 0; }
+.spec h3 { margin-top: 20px; }
+.spec table { border-collapse: collapse; }
+.spec td, .spec th { border-bottom: 1px solid #eef1f6; padding: 6px 10px; text-align: left; vertical-align: top; }
+
+.toast { position: fixed; right: 20px; bottom: 20px; background: #1f2430; color: #fff; padding: 10px 16px;
+  border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.2); }
+.toast.error { background: #cf222e; }
+
+@media (max-width: 760px) {
+  .cart-layout { grid-template-columns: 1fr; }
+  .shop-main { padding: 16px; }
+  table.cart th:nth-child(2), table.cart td:nth-child(2) { display: none; }
+}
+.shop-main a { color: #2d6cdf; }

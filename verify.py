@@ -39,7 +39,7 @@ BASE_DIR = Path(__file__).resolve().parent
 
 @dataclass
 class TestSource:
-    func: ast.FunctionDef
+    func: ast.FunctionDef | None  # None — миссия-«сьют»: проверяется весь файл
     modules: list[ast.Module]  # файл с тестом и conftest.py из той же папки
 
 
@@ -54,6 +54,13 @@ def find_source(directory: Path, func_name: str, test_file: Path | None = None) 
             if isinstance(node, ast.FunctionDef) and node.name == func_name:
                 return TestSource(node, [module, *conftests])
     return None
+
+
+def suite_source(path: Path) -> TestSource | None:
+    try:
+        return TestSource(None, [ast.parse(path.read_text(encoding="utf-8"))])
+    except (SyntaxError, UnicodeDecodeError, OSError):
+        return None
 
 
 def calls_in(node: ast.AST) -> list[str]:
@@ -134,7 +141,205 @@ def check_no_brittle_css(src: TestSource) -> list[str]:
     return ["хрупкие CSS-селекторы: " + "; ".join(brittle)] if brittle else []
 
 
+def check_parametrize(src: TestSource) -> list[str]:
+    for d in src.func.decorator_list:
+        if isinstance(d, ast.Call) and ast.unparse(d.func).endswith("mark.parametrize") and len(d.args) >= 2:
+            cases = d.args[1]
+            if isinstance(cases, (ast.List, ast.Tuple)) and len(cases.elts) < 3:
+                return [f"в parametrize {len(cases.elts)} случая — нужно минимум 3"]
+            return []
+    return ["тест не параметризован: нужен @pytest.mark.parametrize со случаями неверных данных"]
+
+
+def used_fixtures(src: TestSource) -> list[ast.FunctionDef]:
+    """Собственные фикстуры теста — и те, что они принимают параметрами."""
+    fixtures = {f.name: f for f in top_level(src, ast.FunctionDef) if is_fixture(f)}
+    used, queue = {}, [a.arg for a in src.func.args.args if a.arg in fixtures]
+    while queue:
+        name = queue.pop()
+        if name not in used:
+            used[name] = fixtures[name]
+            queue += [a.arg for a in fixtures[name].args.args if a.arg in fixtures]
+    return list(used.values())
+
+
+def check_api_test_data(src: TestSource) -> list[str]:
+    fixtures = used_fixtures(src)
+    if not fixtures:
+        return ["тест не использует собственную фикстуру с данными (объяви её через @pytest.fixture)"]
+    for fixture in fixtures:
+        statements = list(ast.walk(fixture))
+        creates = any(c.endswith("request.post") for c in calls_in(fixture))
+        yields = [n for n in statements if isinstance(n, (ast.Yield, ast.YieldFrom))]
+        if not (creates and yields):
+            continue
+        after = max(getattr(n, "lineno", 0) for n in yields)
+        deletes = [n for n in statements if isinstance(n, ast.Call) and ast.unparse(n.func).endswith(".delete")
+                   and n.lineno > after]
+        if deletes:
+            return []
+        return [f"фикстура {fixture.name} не удаляет товар после yield (DELETE)"]
+    return ["нужна фикстура, которая создаёт товар через request.post(...) и отдаёт его через yield"]
+
+
+# ---------- финальный проект ----------
+
+def page_classes(src: TestSource) -> list[str]:
+    return [c.name for c in top_level(src, ast.ClassDef) if c.name.endswith("Page")]
+
+
+def direct_locators(func: ast.FunctionDef) -> list[str]:
+    return sorted({c for c in calls_in(func) if LOCATOR_METHODS.search(c)})
+
+
+def check_no_locators(src: TestSource) -> list[str]:
+    direct = direct_locators(src.func)
+    return ["в тесте не должно быть локаторов — они живут в Page Object: " + ", ".join(direct)] if direct else []
+
+
+def check_capstone_pages(src: TestSource) -> list[str]:
+    problems = []
+    if len(page_classes(src)) < 3:
+        problems.append("нужно минимум три класса Page Object: вход, каталог и корзина (LoginPage, CatalogPage, CartPage)")
+    return problems + check_no_locators(src)
+
+
+def creates_and_cleans(fixture: ast.FunctionDef) -> bool:
+    """Фикстура создаёт данные через request.post, отдаёт их через yield и удаляет после yield."""
+    nodes = list(ast.walk(fixture))
+    yields = [n.lineno for n in nodes if isinstance(n, (ast.Yield, ast.YieldFrom))]
+    if not yields or not any(c.endswith("request.post") for c in calls_in(fixture)):
+        return False
+    return any(isinstance(n, ast.Call) and ast.unparse(n.func).endswith(".delete") and n.lineno > max(yields)
+               for n in nodes)
+
+
+def check_capstone_fixtures(src: TestSource) -> list[str]:
+    fixtures = used_fixtures(src)
+    problems = []
+    texts = {f.name: ast.unparse(f) for f in fixtures}
+    combined = "".join(texts.values())  # вход может быть разбит на две фикстуры: токен и localStorage
+    if not ("/api/shop/auth" in combined and ("add_init_script" in combined or "localStorage" in combined)):
+        problems.append("нужна фикстура входа через API: POST /api/shop/auth и токен в localStorage (add_init_script)")
+    if not any(creates_and_cleans(f) for f in fixtures):
+        problems.append("нужна фикстура, которая создаёт товар через request.post, отдаёт его через yield "
+                        "и удаляет после yield")
+    if "/shop/login" in ast.unparse(src.func) + "".join(texts.values()):
+        problems.append("тест и его фикстуры не должны открывать форму входа /shop/login — вход только через API")
+    return problems + check_no_locators(src)
+
+
+def check_capstone_checkout(src: TestSource) -> list[str]:
+    module = ast.unparse(src.modules[0])
+    problems = []
+    if "/api/shop/purchases" not in module:
+        problems.append("сверь заказ с сервером: запроси его через API (GET /api/shop/purchases)")
+    return problems + check_no_locators(src)
+
+
+def parametrize_cases(func: ast.FunctionDef) -> tuple[int, bool] | None:
+    """(число случаев, есть ли у случаев понятные id) для @pytest.mark.parametrize, иначе None."""
+    for d in func.decorator_list:
+        if isinstance(d, ast.Call) and ast.unparse(d.func).endswith("mark.parametrize") and len(d.args) >= 2:
+            cases = d.args[1]
+            count = len(cases.elts) if isinstance(cases, (ast.List, ast.Tuple)) else 99
+            has_ids = any(k.arg == "ids" for k in d.keywords) or (
+                isinstance(cases, (ast.List, ast.Tuple)) and cases.elts and all(
+                    isinstance(e, ast.Call) and ast.unparse(e.func).endswith("param")
+                    and any(k.arg == "id" for k in e.keywords) for e in cases.elts))
+            return count, has_ids
+    return None
+
+
+def check_parametrized(src: TestSource, minimum: int) -> list[str]:
+    found = parametrize_cases(src.func)
+    if found is None:
+        return ["тест не параметризован: нужен @pytest.mark.parametrize"]
+    count, has_ids = found
+    problems = [f"в parametrize {count} случая — нужно минимум {minimum}"] if count < minimum else []
+    if not has_ids:
+        problems.append("дай случаям понятные имена: ids=[...] или pytest.param(..., id=...)")
+    return problems
+
+
+def check_capstone_validation(src: TestSource) -> list[str]:
+    return check_parametrized(src, 4) + check_no_locators(src)
+
+
+def check_capstone_boundaries(src: TestSource) -> list[str]:
+    return check_parametrized(src, 4) + check_no_locators(src)
+
+
+def check_capstone_regression(src: TestSource) -> list[str]:
+    module = src.modules[0]
+    tests = [n for n in module.body if isinstance(n, ast.FunctionDef) and n.name.startswith("test_")]
+    problems = []
+    if len(tests) < 5:
+        problems.append(f"в наборе {len(tests)} тест(а) — нужно минимум 5 отдельных тестов")
+    if not any(ast.unparse(d).startswith("pytest.mark.smoke") for t in tests for d in t.decorator_list):
+        problems.append("пометь самые важные тесты @pytest.mark.smoke — их гоняют на каждый коммит")
+    if len(page_classes(src)) < 3:
+        problems.append("нужно минимум три класса Page Object")
+    for test in tests:
+        if direct := direct_locators(test):
+            problems.append(f"{test.name}: локаторы в тесте — перенеси в Page Object: " + ", ".join(direct))
+        if bad := sorted({c for c in calls_in(test) if c.endswith(("sleep", "wait_for_timeout"))}):
+            problems.append(f"{test.name}: " + ", ".join(bad) + " — используй web-first expect()")
+    return problems
+
+
+# ---------- тестовые данные и БД ----------
+
+def sql_calls(node: ast.AST, verb: str) -> list[ast.Call]:
+    """Вызовы execute/executemany, чей SQL (строка-константа) начинается с verb: INSERT, DELETE…"""
+    found = []
+    for n in ast.walk(node):
+        if isinstance(n, ast.Call) and ast.unparse(n.func).endswith(("execute", "executemany")) and n.args:
+            sql = n.args[0]
+            if isinstance(sql, ast.Constant) and isinstance(sql.value, str) and sql.value.lstrip().upper().startswith(verb):
+                found.append(n)
+    return found
+
+
+def seeds_and_cleans(fixture: ast.FunctionDef) -> bool:
+    """INSERT, затем yield, после него — DELETE: данные готовятся в базе и убираются за собой."""
+    yields = [n.lineno for n in ast.walk(fixture) if isinstance(n, (ast.Yield, ast.YieldFrom))]
+    if not yields or not sql_calls(fixture, "INSERT"):
+        return False
+    return any(call.lineno > max(yields) for call in sql_calls(fixture, "DELETE"))
+
+
+def check_db_seed(src: TestSource) -> list[str]:
+    if any(seeds_and_cleans(f) for f in used_fixtures(src)):
+        return []
+    return ["нужна фикстура, которая вставляет данные (execute(\"INSERT …\")), отдаёт их через yield "
+            "и удаляет после yield (execute(\"DELETE …\"))"]
+
+
+def check_data_factory(src: TestSource) -> list[str]:
+    problems = []
+    factories = [f for f in used_fixtures(src) if seeds_and_cleans(f)
+                 and any(isinstance(n, (ast.FunctionDef, ast.Lambda)) for n in ast.walk(f) if n is not f)]
+    if not factories:
+        problems.append("нужна фикстура-фабрика: внутри — функция, которая вставляет пользователя (INSERT), "
+                        "фикстура отдаёт её через yield и удаляет созданное после yield")
+    found = parametrize_cases(src.func)
+    if found is None or found[0] < 4:
+        problems.append("один параметризованный тест минимум на 4 случая: admin, customer, blocked, pending")
+    return problems
+
+
 STATIC_CHECKS = {
+    "db-seed": check_db_seed,
+    "data-factory": check_data_factory,
+    "capstone-pages": check_capstone_pages,
+    "capstone-fixtures": check_capstone_fixtures,
+    "capstone-checkout": check_capstone_checkout,
+    "capstone-validation": check_capstone_validation,
+    "capstone-boundaries": check_capstone_boundaries,
+    "capstone-regression": check_capstone_regression,
+    "api-validation": check_parametrize,
+    "api-test-data": check_api_test_data,
     "markers": check_markers,
     "fixtures": check_fixtures,
     "page-object": check_page_object,
@@ -197,8 +402,10 @@ def verify_mission(mission: Mission, node: str, src: TestSource | None) -> dict:
     else:
         report["baseline"] = run_test(node, None) == 0
         if report["baseline"]:
-            for name, description in mission.mutants:
-                code = run_test(node, f"{mission.slug}:{name}")
+            # Набор тестов (финальный этап) гоняется на каждом мутанте целиком — запускаем их параллельно
+            with ThreadPoolExecutor(max_workers=3 if mission.suite else 1) as pool:
+                codes = list(pool.map(lambda m: run_test(node, f"{mission.slug}:{m[0]}"), mission.mutants))
+            for (name, description), code in zip(mission.mutants, codes):
                 status = {0: "passed", 1: "failed"}.get(code, "error")
                 ok = status == ("passed" if mission.kind == "robust" else "failed")
                 report["items"].append({"name": name, "description": description, "ok": ok, "status": status})
@@ -252,18 +459,24 @@ def main() -> int:
     test_dir = (BASE_DIR / args.dir).resolve()
     tests = collect(args.dir)
     targets = [MISSIONS_BY_SLUG[s] for s in args.slugs] if args.slugs else [m for m in MISSIONS if m.verifiable]
-    jobs = [(m, tests[m.func_name], find_source(test_dir, m.func_name, BASE_DIR / tests[m.func_name].split("::")[0]))
+    # Миссия-«сьют» сдаётся файлом <func_name>.py целиком (финальный этап проекта)
+    for m in targets:
+        if m.suite and (suites := sorted(test_dir.rglob(f"{m.func_name}.py"), key=lambda p: p.stat().st_mtime)):
+            tests[m.func_name] = suites[-1].relative_to(BASE_DIR).as_posix()
+    jobs = [(m, tests[m.func_name], suite_source(BASE_DIR / tests[m.func_name]) if m.suite else
+             find_source(test_dir, m.func_name, BASE_DIR / tests[m.func_name].split("::")[0]))
             for m in targets if m.func_name in tests]
     missing = [m for m in targets if m.func_name not in tests]
 
     if not jobs:
         message = f"Нечего проверять: в {args.dir}/ нет тестов " + (
-            ", ".join(m.func_name for m in missing) if args.slugs else "для проверяемых миссий")
+            ", ".join(m.func_name + ".py" * m.suite for m in missing) if args.slugs else "для проверяемых миссий")
         print(json.dumps([{"error": message}], ensure_ascii=False) if args.json else message)
         return 1
     if not args.json:
         for mission in missing if args.slugs else []:
-            print(f"⚠ {mission.slug}: в {args.dir}/ нет функции {mission.func_name}")
+            what = f"файла {mission.func_name}.py" if mission.suite else f"функции {mission.func_name}"
+            print(f"⚠ {mission.slug}: в {args.dir}/ нет {what}")
         print(f"Проверяю миссий: {len(jobs)}. Это займёт пару минут…")
 
     with ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:

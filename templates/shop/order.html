@@ -1,0 +1,15 @@
+{% extends "shop/base.html" %}
+{% block title %}Заказ{% endblock %}
+{% block body_attrs %}data-order-id="{{ order_id }}"{% endblock %}
+{% block content %}
+<section class="panel" id="order" hidden>
+  <h1 id="order-title" data-testid="order-title"></h1>
+  <ul id="order-items"></ul>
+  <dl>
+    <dt>Доставка</dt><dd data-testid="order-delivery" id="order-delivery"></dd>
+    <dt>Скидка</dt><dd data-testid="order-discount" id="order-discount"></dd>
+    <dt>Итого</dt><dd data-testid="order-total" id="order-total" class="total"></dd>
+  </dl>
+  <p><a href="{{ url_for('shop_orders_page') }}">Все заказы</a> · <a href="{{ url_for('shop_catalog') }}">Продолжить покупки</a></p>
+</section>
+{% endblock %}

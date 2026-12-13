@@ -1,0 +1,23 @@
+{% extends "shop/base.html" %}
+{% block title %}Каталог{% endblock %}
+{% block content %}
+<h1>Каталог</h1>
+<div class="filters row">
+  <div class="field"><label for="search">Поиск</label><input id="search" type="search" placeholder="Название товара"></div>
+  <div class="field"><label for="category">Категория</label>
+    <select id="category">
+      <option value="">Все</option><option value="books">Книги</option>
+      <option value="electronics">Электроника</option><option value="home">Дом</option>
+    </select>
+  </div>
+  <div class="field"><label for="sort">Сортировка</label>
+    <select id="sort">
+      <option value="">По умолчанию</option><option value="price-asc">Сначала дешевле</option>
+      <option value="price-desc">Сначала дороже</option>
+    </select>
+  </div>
+</div>
+<p class="muted" id="found" aria-live="polite"></p>
+<section class="products" id="products" aria-label="Товары"></section>
+<p id="empty" hidden>Ничего не найдено</p>
+{% endblock %}
