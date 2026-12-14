@@ -4,13 +4,45 @@
 
 {% block head %}
 <style>
-  .api-docs table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
-  .api-docs td { border-top: 1px solid #dde2ec; padding: 6px 8px; vertical-align: top; }
-  .api-docs td:first-child { white-space: nowrap; }
+  .api-docs { font-size: 13.5px; }
   .api-docs code { font-size: 12.5px; }
-  .method { font-weight: 700; font-family: Consolas, monospace; }
-  .method.get { color: #1a7f37; } .method.post { color: #9a6700; } .method.patch { color: #0969da; } .method.delete { color: #cf222e; }
-  .lock { color: #9a6700; }
+  .api-intro { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; margin: 10px 0 18px; }
+  .api-intro > div { border: 1px solid #dde2ec; border-radius: 8px; padding: 8px 12px; background: #f7f9fc; }
+  .api-intro h3 { margin: 0 0 4px; font-size: 13px; }
+  .api-intro p, .api-intro ol { margin: 0; }
+  .api-intro ol { padding-left: 18px; }
+  .api-group { margin: 18px 0 6px; font-size: 15px; border-bottom: 1px solid #dde2ec; padding-bottom: 4px; }
+  .op { border: 1px solid; border-radius: 8px; margin: 6px 0; overflow: hidden; }
+  .op > summary { display: flex; align-items: center; gap: 10px; padding: 6px 10px; cursor: pointer; list-style: none; }
+  .op > summary::-webkit-details-marker { display: none; }
+  .op > summary::after { content: "▸"; margin-left: auto; color: #6b7385; }
+  .op[open] > summary::after { content: "▾"; }
+  .op-path { font: 600 13px Consolas, monospace; }
+  .op-sum { color: #4a5263; }
+  .method { display: inline-block; min-width: 62px; text-align: center; padding: 3px 0; border-radius: 4px; color: #fff;
+            font: 700 12px Consolas, monospace; }
+  .op-get    { border-color: #9fd4ae; background: #f0faf3; } .op-get .method    { background: #1a7f37; }
+  .op-post   { border-color: #e6c98a; background: #fdf8ec; } .op-post .method   { background: #9a6700; }
+  .op-patch  { border-color: #9cc3ec; background: #eff6fd; } .op-patch .method  { background: #0969da; }
+  .op-delete { border-color: #eba5a8; background: #fdf1f1; } .op-delete .method { background: #cf222e; }
+  .lock { font-size: 12px; color: #9a6700; white-space: nowrap; }
+  .op-body { background: #fff; border-top: 1px solid #dde2ec; padding: 4px 14px 12px; }
+  .op-body h4 { margin: 12px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: #6b7385; }
+  .op-body p { margin: 4px 0; }
+  .op-table { border-collapse: collapse; width: 100%; }
+  .op-table th { text-align: left; font-weight: 600; color: #6b7385; font-size: 12px; padding: 4px 8px; border-bottom: 1px solid #dde2ec; }
+  .op-table td { border-bottom: 1px solid #eef1f6; padding: 6px 8px; vertical-align: top; }
+  .op-table td:first-child { white-space: nowrap; width: 1%; }
+  .req { color: #cf222e; font-size: 11px; }
+  .type { color: #6b7385; font: 12px Consolas, monospace; }
+  .code { font: 700 12.5px Consolas, monospace; }
+  .code.c2 { color: #1a7f37; } .code.c4 { color: #cf222e; }
+  .op-body pre, .model pre { margin: 4px 0 0; background: #0f1218; color: #e6e9ef; padding: 8px 10px; border-radius: 6px;
+                             font: 12px/1.45 Consolas, monospace; overflow: auto; }
+  .op-try { margin-top: 12px; font-size: 12.5px; }
+  .models { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 10px; }
+  .model { border: 1px solid #dde2ec; border-radius: 8px; padding: 8px 12px; }
+  .model h4 { margin: 0 0 4px; font: 700 13px Consolas, monospace; }
   .api-console { margin-top: 16px; }
   .api-presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
   .api-presets button { font-size: 12.5px; }
@@ -29,41 +61,225 @@
 {% block status_text %}📡 API-миссия: тест работает без браузера, засчитывает её проверка мутантами на странице миссии{% endblock %}
 
 {% block content %}
-<section class="panel api-docs">
-  <h2>Учебный API магазина</h2>
-  <p class="muted">Адрес — этот же сайт, пути начинаются с <code>/api/shop/</code>. У каждого клиента своя копия магазина
-    (cookie <code>lab_shop</code>), поэтому тест всегда начинает с чистого каталога из 23 товаров, а тесты не мешают друг
-    другу. Логин для токена: <code>student</code> / <code>playwright123</code>. 🔒 — нужен заголовок
-    <code>Authorization: Bearer &lt;токен&gt;</code>, без него — 401.</p>
-  <table>
-    <tr><td><span class="method post">POST</span> <code>/api/shop/auth</code></td>
-      <td>Тело <code>{"username", "password"}</code> → 200 <code>{"access_token", "token_type": "Bearer", "expires_in"}</code>; неверные данные → 401</td></tr>
-    <tr><td><span class="method get">GET</span> <code>/api/shop/me</code> <span class="lock">🔒</span></td>
-      <td>200 <code>{"username", "role"}</code>; без токена или с чужим → 401</td></tr>
-    <tr><td><span class="method get">GET</span> <code>/api/shop/products</code></td>
-      <td>Параметры: <code>category</code> (books, electronics, home), <code>q</code> — часть названия без учёта регистра,
-        <code>page</code> — с 1, <code>limit</code> — от 1 до 50, по умолчанию 10.
-        → 200 <code>{"items": [...], "total", "page", "limit"}</code>: <code>items</code> — товары страницы
-        (поля как у <code>/products/{id}</code>) по возрастанию id, <code>total</code> — сколько всего подошло под
-        фильтр на всех страницах</td></tr>
-    <tr><td><span class="method get">GET</span> <code>/api/shop/products/{id}</code></td>
-      <td>200 — товар <code>{"id": int, "name": str, "price": int, "category": str, "in_stock": bool}</code>;
-        нет такого → 404 <code>{"error"}</code></td></tr>
-    <tr><td><span class="method post">POST</span> <code>/api/shop/products</code> <span class="lock">🔒</span></td>
-      <td>Тело <code>{"name", "price", "category", "in_stock"?}</code> → 201, товар и заголовок <code>Location</code>;
-        неверные данные → 422 <code>{"errors": {"поле": "сообщение"}}</code></td></tr>
-    <tr><td><span class="method patch">PATCH</span> <code>/api/shop/products/{id}</code> <span class="lock">🔒</span></td>
-      <td>Любые из полей товара → 200, обновлённый товар; 404; 422</td></tr>
-    <tr><td><span class="method delete">DELETE</span> <code>/api/shop/products/{id}</code> <span class="lock">🔒</span></td>
-      <td>204 без тела; нет такого → 404</td></tr>
-    <tr><td><span class="method post">POST</span> <code>/api/shop/orders</code> <span class="lock">🔒</span></td>
-      <td>Тело <code>{"product_id", "qty"}</code>, необязательный заголовок <code>Idempotency-Key</code> → 201 заказ
-        <code>{"id", "product_id", "qty", "total", "status"}</code>. Повтор с тем же ключом и телом → 200 и тот же заказ;
-        тот же ключ с другим телом → 409</td></tr>
-    <tr><td><span class="method get">GET</span> <code>/api/shop/orders</code> <span class="lock">🔒</span></td>
-      <td>200 — список заказов</td></tr>
-  </table>
+{# Одна операция API в стиле Swagger: заголовок с методом и путём, внутри — параметры, тело и ответы.
+   try_path — что подставить в консоль по кнопке; body — пример тела для неё. #}
+{% macro op(method, path, summary, lock=False, try_path=None, body=None) %}
+<details class="op op-{{ method | lower }}" data-method="{{ method }}" data-path="{{ path }}">
+  <summary><span class="method">{{ method }}</span><code class="op-path">{{ path }}</code>
+    <span class="op-sum">{{ summary }}</span>{% if lock %}<span class="lock" title="Нужен заголовок Authorization">🔒 токен</span>{% endif %}</summary>
+  <div class="op-body">
+    {{ caller() }}
+    <button type="button" class="op-try" data-method="{{ method }}" data-path="{{ try_path or path }}"
+            data-body="{{ body or '' }}">Подставить в консоль ↓</button>
+  </div>
+</details>
+{% endmacro %}
+
+<section class="panel api-docs" aria-labelledby="api-docs-title">
+  <h2 id="api-docs-title">Учебный API магазина</h2>
+
+  <div class="api-intro">
+    <div>
+      <h3>Адрес</h3>
+      <p>Этот же сайт, все пути начинаются с <code>/api/shop/</code>. Тела запросов и ответов — JSON.</p>
+    </div>
+    <div>
+      <h3>Своя копия данных</h3>
+      <p>У каждого клиента своя копия магазина (cookie <code>lab_shop</code>): тест всегда начинает с чистого каталога
+        из 23 товаров и не мешает другим тестам.</p>
+    </div>
+    <div>
+      <h3>Авторизация 🔒</h3>
+      <ol>
+        <li><code>POST /api/shop/auth</code> с <code>student</code> / <code>playwright123</code></li>
+        <li>заголовок <code>Authorization: Bearer &lt;access_token&gt;</code></li>
+        <li>без него или с чужим токеном — <span class="code c4">401</span></li>
+      </ol>
+    </div>
+  </div>
+
+  <h3 class="api-group">Авторизация</h3>
+
+  {% call op("POST", "/api/shop/auth", "Получить токен",
+             body='{"username": "student", "password": "playwright123"}') %}
+    <h4>Тело запроса</h4>
+    <pre>{"username": "student", "password": "playwright123"}</pre>
+    <h4>Ответы</h4>
+    <table class="op-table">
+      <tr><th>Код</th><th>Когда и что в теле</th></tr>
+      <tr><td><span class="code c2">200</span></td><td>Логин и пароль верны
+        <pre>{"access_token": "3f9c1e…", "token_type": "Bearer", "expires_in": 3600}</pre></td></tr>
+      <tr><td><span class="code c4">401</span></td><td>Неверный логин или пароль — токена в ответе нет
+        <pre>{"error": "Неверный логин или пароль"}</pre></td></tr>
+    </table>
+  {% endcall %}
+
+  {% call op("GET", "/api/shop/me", "Кто я по этому токену", lock=True) %}
+    <h4>Ответы</h4>
+    <table class="op-table">
+      <tr><th>Код</th><th>Когда и что в теле</th></tr>
+      <tr><td><span class="code c2">200</span></td><td>Токен действующий
+        <pre>{"username": "student", "role": "customer"}</pre></td></tr>
+      <tr><td><span class="code c4">401</span></td><td>Нет заголовка, схема не <code>Bearer</code> или токен неизвестен.
+        В ответе заголовок <code>WWW-Authenticate: Bearer</code>
+        <pre>{"error": "unauthorized"}</pre></td></tr>
+    </table>
+  {% endcall %}
+
+  <h3 class="api-group">Товары</h3>
+
+  {% call op("GET", "/api/shop/products", "Список товаров: фильтр, поиск, страницы",
+             try_path="/api/shop/products?category=books&page=1&limit=10") %}
+    <h4>Параметры строки запроса</h4>
+    <table class="op-table">
+      <tr><th>Имя</th><th>Тип</th><th>Описание</th></tr>
+      <tr><td><code>category</code></td><td class="type">string</td>
+        <td>Только эта категория: <code>books</code>, <code>electronics</code> или <code>home</code></td></tr>
+      <tr><td><code>q</code></td><td class="type">string</td>
+        <td>Часть названия, регистр не важен: <code>q=мышь</code> найдёт «Мышь беспроводная»</td></tr>
+      <tr><td><code>page</code></td><td class="type">integer</td><td>Номер страницы, с 1. По умолчанию 1</td></tr>
+      <tr><td><code>limit</code></td><td class="type">integer</td><td>Товаров на странице, от 1 до 50. По умолчанию 10</td></tr>
+    </table>
+    <h4>Ответы</h4>
+    <table class="op-table">
+      <tr><th>Код</th><th>Когда и что в теле</th></tr>
+      <tr><td><span class="code c2">200</span></td><td>Одна страница каталога. <code>items</code> — товары этой страницы
+        (модель <code>Product</code>) по возрастанию <code>id</code>; <code>total</code> — сколько товаров подошло под
+        фильтр на всех страницах вместе
+        <pre>{
+  "items": [{"id": 1, "name": "Чистый код", "price": 1490, "category": "books", "in_stock": true}, …],
+  "total": 3,
+  "page": 1,
+  "limit": 10
+}</pre></td></tr>
+      <tr><td><span class="code c4">422</span></td><td><code>page</code> или <code>limit</code> вне диапазона или не число
+        <pre>{"errors": {"limit": "page ≥ 1, limit от 1 до 50"}}</pre></td></tr>
+    </table>
+  {% endcall %}
+
+  {% call op("GET", "/api/shop/products/{id}", "Один товар", try_path="/api/shop/products/1") %}
+    <h4>Параметры пути</h4>
+    <table class="op-table">
+      <tr><th>Имя</th><th>Тип</th><th>Описание</th></tr>
+      <tr><td><code>id</code> <span class="req">обязателен</span></td><td class="type">integer</td><td>id товара</td></tr>
+    </table>
+    <h4>Ответы</h4>
+    <table class="op-table">
+      <tr><th>Код</th><th>Когда и что в теле</th></tr>
+      <tr><td><span class="code c2">200</span></td><td>Товар найден — модель <code>Product</code>
+        <pre>{"id": 1, "name": "Чистый код", "price": 1490, "category": "books", "in_stock": true}</pre></td></tr>
+      <tr><td><span class="code c4">404</span></td><td>Товара с таким id нет
+        <pre>{"error": "Товар не найден"}</pre></td></tr>
+    </table>
+  {% endcall %}
+
+  {% call op("POST", "/api/shop/products", "Создать товар", lock=True,
+             body='{"name": "Блокнот", "price": 250, "category": "home"}') %}
+    <h4>Тело запроса</h4>
+    <table class="op-table">
+      <tr><th>Поле</th><th>Тип</th><th>Правило</th></tr>
+      <tr><td><code>name</code> <span class="req">обязательно</span></td><td class="type">string</td><td>Непустое, до 100 символов</td></tr>
+      <tr><td><code>price</code> <span class="req">обязательно</span></td><td class="type">integer</td><td>Больше 0</td></tr>
+      <tr><td><code>category</code> <span class="req">обязательно</span></td><td class="type">string</td><td><code>books</code>, <code>electronics</code> или <code>home</code></td></tr>
+      <tr><td><code>in_stock</code></td><td class="type">boolean</td><td>По умолчанию <code>true</code></td></tr>
+    </table>
+    <h4>Ответы</h4>
+    <table class="op-table">
+      <tr><th>Код</th><th>Когда и что в теле</th></tr>
+      <tr><td><span class="code c2">201</span></td><td>Создан — модель <code>Product</code> с новым <code>id</code>
+        и заголовок <code>Location: /api/shop/products/24</code></td></tr>
+      <tr><td><span class="code c4">401</span></td><td>Нет токена</td></tr>
+      <tr><td><span class="code c4">422</span></td><td>Поля не прошли проверку — по сообщению на каждое плохое поле
+        <pre>{"errors": {"price": "Цена — целое число больше 0"}}</pre></td></tr>
+    </table>
+  {% endcall %}
+
+  {% call op("PATCH", "/api/shop/products/{id}", "Изменить товар", lock=True,
+             try_path="/api/shop/products/1", body='{"price": 990}') %}
+    <h4>Тело запроса</h4>
+    <p>Любые поля товара из <code>POST /api/shop/products</code>, по тем же правилам; остальные не меняются.</p>
+    <pre>{"price": 990}</pre>
+    <h4>Ответы</h4>
+    <table class="op-table">
+      <tr><th>Код</th><th>Когда и что в теле</th></tr>
+      <tr><td><span class="code c2">200</span></td><td>Обновлённый товар — модель <code>Product</code></td></tr>
+      <tr><td><span class="code c4">401</span></td><td>Нет токена</td></tr>
+      <tr><td><span class="code c4">404</span></td><td>Товара с таким id нет</td></tr>
+      <tr><td><span class="code c4">422</span></td><td>Поле не прошло проверку — как у создания</td></tr>
+    </table>
+  {% endcall %}
+
+  {% call op("DELETE", "/api/shop/products/{id}", "Удалить товар", lock=True, try_path="/api/shop/products/1") %}
+    <h4>Ответы</h4>
+    <table class="op-table">
+      <tr><th>Код</th><th>Когда и что в теле</th></tr>
+      <tr><td><span class="code c2">204</span></td><td>Удалён, тела нет. После этого <code>GET</code> товара — 404</td></tr>
+      <tr><td><span class="code c4">401</span></td><td>Нет токена</td></tr>
+      <tr><td><span class="code c4">404</span></td><td>Товара с таким id нет</td></tr>
+    </table>
+  {% endcall %}
+
+  <h3 class="api-group">Заказы</h3>
+
+  {% call op("POST", "/api/shop/orders", "Создать заказ", lock=True, body='{"product_id": 1, "qty": 2}') %}
+    <h4>Заголовки</h4>
+    <table class="op-table">
+      <tr><th>Имя</th><th>Тип</th><th>Описание</th></tr>
+      <tr><td><code>Idempotency-Key</code></td><td class="type">string</td>
+        <td>Необязателен. Повтор запроса с тем же ключом не создаёт второй заказ</td></tr>
+    </table>
+    <h4>Тело запроса</h4>
+    <pre>{"product_id": 1, "qty": 2}</pre>
+    <h4>Ответы</h4>
+    <table class="op-table">
+      <tr><th>Код</th><th>Когда и что в теле</th></tr>
+      <tr><td><span class="code c2">201</span></td><td>Заказ создан — модель <code>Order</code>
+        <pre>{"id": 1, "product_id": 1, "qty": 2, "total": 2980, "status": "created"}</pre></td></tr>
+      <tr><td><span class="code c2">200</span></td><td>Повтор с тем же ключом и тем же телом — тот же заказ, новый не создаётся</td></tr>
+      <tr><td><span class="code c4">401</span></td><td>Нет токена</td></tr>
+      <tr><td><span class="code c4">409</span></td><td>Тот же ключ, но другое тело
+        <pre>{"error": "Ключ идемпотентности уже использован с другим телом запроса"}</pre></td></tr>
+      <tr><td><span class="code c4">422</span></td><td>Нет такого товара или <code>qty</code> меньше 1
+        <pre>{"errors": {"qty": "Количество — целое число от 1"}}</pre></td></tr>
+    </table>
+  {% endcall %}
+
+  {% call op("GET", "/api/shop/orders", "Мои заказы", lock=True) %}
+    <h4>Ответы</h4>
+    <table class="op-table">
+      <tr><th>Код</th><th>Когда и что в теле</th></tr>
+      <tr><td><span class="code c2">200</span></td><td>Список заказов — модели <code>Order</code>; пока заказов нет — <code>[]</code></td></tr>
+      <tr><td><span class="code c4">401</span></td><td>Нет токена</td></tr>
+    </table>
+  {% endcall %}
+
+  <h3 class="api-group">Модели</h3>
+  <div class="models">
+    <div class="model"><h4>Product</h4>
+      <pre>{
+  "id":       integer,
+  "name":     string,
+  "price":    integer,   // больше 0
+  "category": "books" | "electronics" | "home",
+  "in_stock": boolean
+}</pre></div>
+    <div class="model"><h4>Order</h4>
+      <pre>{
+  "id":         integer,
+  "product_id": integer,
+  "qty":        integer,
+  "total":      integer,   // price × qty
+  "status":     "created"
+}</pre></div>
+    <div class="model"><h4>Ошибки</h4>
+      <pre>// 401, 404, 409
+{"error": string}
+
+// 422 — по полю на ошибку
+{"errors": {"поле": string}}</pre></div>
+  </div>
 </section>
+
 
 <section class="panel api-console" aria-labelledby="api-console-title">
   <h3 id="api-console-title">Попробовать запрос</h3>
@@ -109,6 +325,23 @@
         $('api-key').value = p.key || '';
       });
       $('api-presets').appendChild(btn);
+    });
+
+    // Справочник: кнопка «Подставить в консоль» и раскрытие операций, которые нужны в этой миссии
+    function fill(method, path, body) {
+      $('api-method').value = method;
+      $('api-path').value = path;
+      $('api-body').value = body ? JSON.stringify(JSON.parse(body), null, 2) : '';
+    }
+    document.querySelectorAll('.op-try').forEach(btn => btn.addEventListener('click', () => {
+      fill(btn.dataset.method, btn.dataset.path, btn.dataset.body);
+      $('api-path').focus();
+      $('api-console-title').scrollIntoView({ behavior: 'smooth' });
+    }));
+    const pattern = path => new RegExp('^' + path.replace(/\{id\}/, '\\d+') + '$');
+    document.querySelectorAll('.op').forEach(op => {
+      const re = pattern(op.dataset.path);
+      if (presets.some(p => p.method === op.dataset.method && re.test(p.path.split('?')[0]))) op.open = true;
     });
 
     async function send() {

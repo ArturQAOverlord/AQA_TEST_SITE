@@ -25,6 +25,7 @@ import re
 import socket
 import subprocess
 import sys
+import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime
@@ -124,6 +125,70 @@ def check_allure(src: TestSource) -> list[str]:
     if not any(c == "allure.attach" for c in calls_in(src.func)):
         problems.append("нет вложения allure.attach(...) со скриншотом")
     return problems
+
+
+def check_allure_report_code(src: TestSource) -> list[str]:
+    """Шаги отчёта должны идти из функций с @allure.step — остальное видно только в самом отчёте."""
+    decorated = [f for f in top_level(src, ast.FunctionDef)
+                 if any(ast.unparse(d).startswith("allure.step") for d in f.decorator_list)]
+    decorated += [f for c in top_level(src, ast.ClassDef) for f in c.body if isinstance(f, ast.FunctionDef)
+                  and any(ast.unparse(d).startswith("allure.step") for d in f.decorator_list)]
+    if not decorated:
+        return ["шаги нужны из функций или методов Page Object с @allure.step(...), а не только with allure.step"]
+    return []
+
+
+def _steps(node: dict):
+    for step in node.get("steps", []):
+        yield step
+        yield from _steps(step)
+
+
+def check_allure_results(results: Path, func_name: str) -> list[str]:
+    """Разбор того, что тест записал в --alluredir: метки, шаги, вложения, окружение."""
+    found = []
+    for path in results.glob("*-result.json"):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if data.get("fullName", "").endswith(f"#{func_name}") or data.get("fullName", "").endswith(f".{func_name}"):
+            found.append(data)
+    if not found:
+        return ["в --alluredir нет результата этого теста — запускается ли он вообще?"]
+    result = max(found, key=lambda d: d.get("stop", 0))
+    labels = {label["name"]: label["value"] for label in result.get("labels", [])}
+    problems = []
+    for name, decorator in (("feature", "@allure.feature"), ("story", "@allure.story")):
+        if name not in labels:
+            problems.append(f"нет метки {name} ({decorator})")
+    if labels.get("severity") != "critical":
+        problems.append("severity должна быть critical (@allure.severity(allure.severity_level.CRITICAL))")
+    if result.get("name") == func_name or not result.get("name"):
+        problems.append("у теста нет человеческого названия (@allure.title)")
+    if not result.get("links"):
+        problems.append("нет ссылки на требование или задачу (@allure.link / @allure.issue)")
+    steps = list(_steps(result))
+    if len(steps) < 3:
+        problems.append(f"в отчёте {len(steps)} шагов, нужно минимум 3")
+    if not any(s.get("parameters") for s in steps):
+        problems.append("нет шага с параметром в названии (@allure.step(\"Войти как {username}\"))")
+    if not any(s.get("steps") for s in steps):
+        problems.append("нет вложенного шага (шаг внутри шага)")
+    types = {a.get("type") for node in (result, *steps) for a in node.get("attachments", [])}
+    if "image/png" not in types:
+        problems.append("нет скриншота во вложениях (attachment_type.PNG)")
+    if "application/json" not in types:
+        problems.append("нет вложения JSON (attachment_type.JSON)")
+    env = results / "environment.properties"
+    pairs = [line for line in env.read_text(encoding="utf-8").splitlines() if "=" in line] if env.exists() else []
+    if len(pairs) < 2:
+        problems.append("нет environment.properties минимум с двумя параметрами (браузер и адрес стенда)")
+    return problems
+
+
+# Миссии, у которых verify.py разбирает отчёт Allure, записанный тестом на исправной странице
+REPORT_CHECKS = {"allure-report": check_allure_results}
 
 
 def check_no_sleep(src: TestSource) -> list[str]:
@@ -344,6 +409,7 @@ STATIC_CHECKS = {
     "fixtures": check_fixtures,
     "page-object": check_page_object,
     "allure-steps": check_allure,
+    "allure-report": check_allure_report_code,
     "fix-sleeps": check_no_sleep,
     "fix-brittle-locators": check_no_brittle_css,
 }
@@ -379,12 +445,12 @@ def collect(test_dir: str) -> dict[str, str]:
     return tests
 
 
-def run_test(node: str, variant: str | None) -> int:
+def run_test(node: str, variant: str | None, extra: tuple[str, ...] = ()) -> int:
     """0 — тест прошёл, 1 — упал, остальное — ошибка запуска."""
     env = {**os.environ, "LAB_MUTANT": variant or "", "LAB_VERIFY": "1", "PYTHONIOENCODING": "utf-8"}
     cmd = [sys.executable, "-m", "pytest", node, "-q", "-x", "-p", "no:cacheprovider",
            "--tracing", "off", "--screenshot", "off", "--video", "off",
-           "--base-url", f"http://127.0.0.1:{free_port()}"]
+           "--base-url", f"http://127.0.0.1:{free_port()}", *extra]
     return subprocess.run(cmd, cwd=BASE_DIR, env=env, capture_output=True).returncode
 
 
@@ -399,6 +465,11 @@ def verify_mission(mission: Mission, node: str, src: TestSource | None) -> dict:
             code = run_test(node, None)
             report["items"].append({"name": "bug", "description": "Тест падает на текущей версии страницы",
                                     "ok": code == 1, "status": {0: "passed", 1: "failed"}.get(code, "error")})
+    elif mission.slug in REPORT_CHECKS:
+        with tempfile.TemporaryDirectory() as results:
+            report["baseline"] = run_test(node, None, ("--alluredir", results)) == 0
+            if report["baseline"]:
+                report["notes"] += REPORT_CHECKS[mission.slug](Path(results), node.split("::")[-1])
     else:
         report["baseline"] = run_test(node, None) == 0
         if report["baseline"]:

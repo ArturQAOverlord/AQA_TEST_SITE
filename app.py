@@ -320,7 +320,9 @@ def qa_summary(qa_progress: dict, quizzes: list = QUIZZES) -> dict:
     return {"passed": passed, "total": len(quizzes), "scores": scores}
 
 
-CODE_LABS = ("python", "ci")  # практикумы с кодом: страница qa/code.html, проверка — code_lab.check
+# Практикумы с кодом: страница qa/code.html, проверка — code_lab.check. Выполняется (в отдельном процессе)
+# только код Python-практикума; команды и скрипты остальных лишь разбираются
+CODE_LABS = ("python", "ci", "git", "postman", "linux", "manual")
 
 
 def quiz_track(quiz) -> tuple[list, str, str]:

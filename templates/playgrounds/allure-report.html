@@ -1,0 +1,110 @@
+{% extends "play.html" %}
+
+{% block brief %}
+<p>Сценарий простой: войди как <code>student</code> / <code>playwright123</code>, выбери билет «Москва → Казань»,
+  нажми «Оформить заказ» и проверь сообщение «Заказ № … оформлен». Главное в миссии — <b>отчёт</b>, по которому
+  коллега без кода поймёт, что проверялось и что сломалось. Проверка запускает тест с <code>--alluredir</code>
+  и разбирает сам отчёт:</p>
+<ol>
+  <li><b>Метаданные</b>: <code>@allure.feature</code>, <code>@allure.story</code>,
+    <code>@allure.severity(allure.severity_level.CRITICAL)</code>, понятное название <code>@allure.title</code>
+    и ссылка на требование или задачу (<code>@allure.link</code> или <code>@allure.issue</code>).</li>
+  <li><b>Шаги</b> — из вспомогательных функций или методов Page Object с <code>@allure.step</code>, минимум 3,
+    хотя бы один с параметром в названии (<code>"Войти как {username}"</code>) и хотя бы один вложенный.</li>
+  <li><b>Вложения</b>: скриншот (PNG) и данные заказа в JSON (<code>attachment_type.JSON</code>).</li>
+  <li><b>Окружение</b>: файл <code>environment.properties</code> в папке результатов — браузер и адрес стенда.
+    Пиши его в session-фикстуре: путь к папке — <code>request.config.getoption("--alluredir")</code>
+    (без <code>--alluredir</code> там <code>None</code> — тогда ничего не пиши).</li>
+</ol>
+<p><b>История прогонов.</b> Allure показывает тренд и «флейковость» теста, если перед генерацией отчёта положить в
+  результаты папку <code>history</code> из прошлого отчёта:</p>
+<pre><code>pytest exercises -k allure_report --alluredir=allure-results
+cp -r allure-report/history allure-results/history   # история прошлого прогона (со второго запуска)
+allure generate allure-results -o allure-report --clean
+allure open allure-report</code></pre>
+<p class="muted">Нужен <a href="https://allurereport.org/docs/install/" target="_blank">Allure CLI</a>. Как сохранять историю
+  между прогонами в CI — задание «Отчёт Allure с историей» в CI-практикуме.</p>
+{% endblock %}
+
+{% block hint %}
+<pre><code>@allure.step("Войти как {username}")
+def login(page, username, password):
+    with allure.step("Заполнить форму входа"):   # вложенный шаг
+        ...
+
+@allure.feature("Заказы")
+@allure.story("Покупка билета")
+@allure.severity(allure.severity_level.CRITICAL)
+@allure.title("Студент покупает билет Москва → Казань")
+@allure.link("https://tracker.example/REQ-12", name="REQ-12")
+def test_allure_report(page): ...
+
+allure.attach(json.dumps(order, ensure_ascii=False), name="Заказ",
+              attachment_type=allure.attachment_type.JSON)</code></pre>
+<pre><code>@pytest.fixture(scope="session", autouse=True)
+def allure_environment(request, browser_name, base_url):
+    results = request.config.getoption("--alluredir")
+    if results:
+        Path(results).mkdir(parents=True, exist_ok=True)
+        (Path(results) / "environment.properties").write_text(
+            f"Browser={browser_name}\nBase_URL={base_url}\n", encoding="utf-8")</code></pre>
+{% endblock %}
+
+{% block content %}
+<section class="panel stack" style="max-width: 440px" id="login-panel">
+  <h3>Вход</h3>
+  <div class="field"><label for="username">Логин</label><input id="username" autocomplete="off"></div>
+  <div class="field"><label for="password">Пароль</label><input id="password" type="password"></div>
+  <button class="primary" type="button" id="login">Войти</button>
+  <p class="error" role="alert" id="login-error"></p>
+</section>
+
+<section class="panel stack" style="max-width: 440px" id="order-panel" hidden>
+  <h3>Билеты</h3>
+  <p class="muted" id="who"></p>
+  <div class="field"><label for="route">Маршрут</label>
+    <select id="route">
+      <option value="">— выбери —</option>
+      <option>Москва → Санкт-Петербург</option>
+      <option>Москва → Казань</option>
+      <option>Казань → Сочи</option>
+    </select></div>
+  <button class="primary" type="button" id="order">Оформить заказ</button>
+  <p class="ok" role="status" id="done"></p>
+  <dl id="details" hidden>
+    <dt>Номер</dt><dd data-testid="order-number"></dd>
+    <dt>Маршрут</dt><dd data-testid="order-route"></dd>
+    <dt>Цена</dt><dd data-testid="order-price"></dd>
+  </dl>
+</section>
+{% endblock %}
+
+{% block script %}
+<script>
+  (function () {
+    const $ = id => document.getElementById(id);
+    const prices = { 'Москва → Санкт-Петербург': '3 200 ₽', 'Москва → Казань': '2 750 ₽', 'Казань → Сочи': '6 100 ₽' };
+    $('login').addEventListener('click', () => {
+      if ($('username').value.trim() !== 'student' || $('password').value !== 'playwright123') {
+        $('login-error').textContent = 'Неверный логин или пароль';
+        return;
+      }
+      $('login-panel').hidden = true;
+      $('order-panel').hidden = false;
+      $('who').textContent = 'Вы вошли как student';
+    });
+    $('order').addEventListener('click', () => {
+      const route = $('route').value;
+      if (!route) { $('done').textContent = 'Сначала выбери маршрут'; return; }
+      const number = 'A-' + (1000 + Math.floor(Math.random() * 9000));
+      $('done').textContent = `Заказ № ${number} оформлен`;
+      $('details').hidden = false;
+      document.querySelector('[data-testid=order-number]').textContent = number;
+      document.querySelector('[data-testid=order-route]').textContent = route;
+      document.querySelector('[data-testid=order-price]').textContent = prices[route];
+      if (route !== 'Москва → Казань') return Lab.fail('оформлен не тот билет');
+      Lab.success('Заказ оформлен');
+    });
+  })();
+</script>
+{% endblock %}

@@ -24,7 +24,7 @@
       if (k === 'html') node.innerHTML = v;
       else if (k === 'text') node.textContent = v;
       else if (k.startsWith('on')) node.addEventListener(k.slice(2), v);
-      else node.setAttribute(k, v);
+      else if (v != null) node.setAttribute(k, v);  // null — атрибут не ставится
     });
     children.flat().forEach(c => c && node.appendChild(c));
     return node;
@@ -143,7 +143,13 @@
       h('div', { class: 'sql-task-meta' },
         h('span', { class: 'muted', text: `Задание ${current + 1} из ${tasks.length}` }),
         t.dml ? h('span', { class: 'kind-badge', text: 'изменение данных' }) : null,
-        solved.has(t.id) ? h('span', { class: 'done-mark', text: '✓ решено' }) : null),
+        solved.has(t.id) ? h('span', { class: 'done-mark', text: '✓ решено' }) : null,
+        // Листать задания по порядку, не дожидаясь верного ответа
+        h('span', { class: 'task-step' },
+          h('button', { type: 'button', class: 'btn-ghost', text: '← Назад', 'aria-label': 'Предыдущее задание',
+            disabled: current === 0 ? '' : null, onclick: () => select(current - 1) }),
+          h('button', { type: 'button', class: 'btn-ghost', text: 'Дальше →', 'aria-label': 'К следующему заданию',
+            disabled: current === tasks.length - 1 ? '' : null, onclick: () => select(current + 1) }))),
       h('h2', { text: t.title }),
       h('div', { class: 'prose', html: t.text }),
     ].filter(Boolean));

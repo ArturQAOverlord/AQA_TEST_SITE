@@ -392,6 +392,10 @@ MISSIONS = [
     # ---------- Debugging & reports ----------
     Mission("allure-steps", "debug", "Шаги и вложения Allure", EASY, 6,
             "Разбей тест на шаги и приложи скриншот к отчёту.", ("allure.step", "allure.attach"), static_check=True),
+    Mission("allure-report", "debug", "Отчёт Allure: метки, вложения, окружение", MEDIUM, 12,
+            "Отчёт, понятный без кода: feature и severity, шаги с параметрами, JSON и скриншот, окружение "
+            "и история прогонов.", ("@allure.step", "allure.attach", "environment.properties", "--alluredir"),
+            autocheck=False, static_check=True),
     Mission("trace-debug", "debug", "Почини тест по trace", MEDIUM, 8,
             "Тест упал в CI, есть только trace.zip. Разберись, что случилось.", ("show-trace", "--tracing")),
     Mission("visual-regression", "debug", "Визуальная регрессия", HARD, 10,
@@ -593,7 +597,7 @@ TRACKS = [
            "keyboard", "file-upload", "download", "dialogs", "new-tab", "custom-timeout", "wait-url",
            "wait-response", "flaky-fix", "all-elements", "negative-assertions", "attribute-assertions",
            "mock-500", "mock-data", "block-requests", "local-storage", "login-flow", "e2e-purchase",
-           "fixtures", "page-object", "fix-brittle-locators", "allure-steps")),
+           "fixtures", "page-object", "fix-brittle-locators", "allure-steps", "allure-report")),
     Track("interview", "Подготовка к собеседованию",
           "Темы, о которых спрашивают на собеседованиях AQA: от actionability до HAR и параллельного запуска.",
           ("css-xpath", "actionability", "random-popup", "wait-for-function", "stale-elements",

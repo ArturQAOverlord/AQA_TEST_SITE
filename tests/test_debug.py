@@ -1,7 +1,10 @@
 import io
+import json
+import re
 from pathlib import Path
 
 import allure
+import pytest
 from PIL import Image, ImageChops
 from playwright.sync_api import Page, expect
 
@@ -58,4 +61,52 @@ def test_visual_regression(page: Page):
     chart = page.get_by_test_id("sales-chart")
     image = chart.screenshot(animations="disabled", mask=[page.get_by_test_id("updated-at")])
     assert_matches_snapshot(image, "visual-regression.png")
+    assert_passed(page)
+
+
+# ---------- отчёт Allure: метки, шаги с параметрами, вложения, окружение ----------
+
+@pytest.fixture(scope="session", autouse=True)
+def allure_environment(request, browser_name, base_url):
+    """environment.properties — блок «Окружение» в отчёте; без --alluredir отчёта нет, и писать некуда."""
+    results = request.config.getoption("--alluredir")
+    if results:
+        Path(results).mkdir(parents=True, exist_ok=True)
+        (Path(results) / "environment.properties").write_text(
+            f"Browser={browser_name}\nBase_URL={base_url}\n", encoding="utf-8")
+
+
+@allure.step("Войти как {username}")
+def login(page: Page, username: str, password: str):
+    with allure.step("Заполнить форму входа"):
+        page.get_by_label("Логин").fill(username)
+        page.get_by_label("Пароль").fill(password)
+    page.get_by_role("button", name="Войти").click()
+    expect(page.get_by_text(f"Вы вошли как {username}")).to_be_visible()
+
+
+@allure.step("Оформить билет {route}")
+def order_ticket(page: Page, route: str) -> dict:
+    page.get_by_label("Маршрут").select_option(route)
+    page.get_by_role("button", name="Оформить заказ").click()
+    expect(page.get_by_role("status")).to_have_text(re.compile(r"Заказ № A-\d+ оформлен"))
+    return {"number": page.get_by_test_id("order-number").inner_text(), "route": route,
+            "price": page.get_by_test_id("order-price").inner_text()}
+
+
+@allure.feature("Заказы")
+@allure.story("Покупка билета")
+@allure.severity(allure.severity_level.CRITICAL)
+@allure.title("Студент покупает билет Москва → Казань")
+@allure.link("https://tracker.example/REQ-12", name="REQ-12: покупка билета")
+def test_allure_report(page: Page):
+    with allure.step("Открыть кассу"):
+        page.goto("/play/allure-report")
+    login(page, "student", "playwright123")
+    order = order_ticket(page, "Москва → Казань")
+    with allure.step("Проверить заказ"):
+        assert order["price"] == "2 750 ₽"
+        allure.attach(json.dumps(order, ensure_ascii=False, indent=2), name="Заказ",
+                      attachment_type=allure.attachment_type.JSON)
+        allure.attach(page.screenshot(), name="Итог", attachment_type=allure.attachment_type.PNG)
     assert_passed(page)

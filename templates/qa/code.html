@@ -7,7 +7,8 @@
 
 <div class="mission-meta">
   <span class="level level-{{ quiz.level | lower }}">{{ quiz.level }}</span>
-  <span class="kind-badge">{{ "🐍 Python-практикум" if quiz.lab == "python" else "⚙️ CI-практикум" }}</span>
+  <span class="kind-badge">{{ {"python": "🐍 Python-практикум", "ci": "⚙️ CI-практикум", "git": "🌿 Git-практикум",
+    "postman": "📮 Postman-практикум", "linux": "🐧 Linux-практикум", "manual": "📝 Ручное тестирование"}[quiz.lab] }}</span>
   <span class="muted" id="code-progress" aria-live="polite"></span>
 </div>
 <h1>{{ quiz.title }}</h1>
@@ -16,6 +17,21 @@
   {% if quiz.lab == "python" %}
   Функция запускается на сервере в отдельном процессе: сначала на примерах из задания, потом на скрытых случаях —
   они ловят решения, подогнанные под примеры. Код выполняется только с этого компьютера, как тесты из редактора миссий.
+  {% elif quiz.lab == "git" %}
+  Команды не выполняются, а разбираются и сравниваются по смыслу: порядок флагов, <code>-n5</code> и
+  <code>-n 5</code>, <code>--</code> перед путём не важны, равноценные команды (<code>switch -c</code> и
+  <code>checkout -b</code>) засчитываются обе. Несколько команд — по одной на строке.
+  {% elif quiz.lab == "postman" %}
+  Ничего не отправляется: cURL и Newman разбираются по смыслу (порядок флагов, кавычки, порядок ключей JSON не
+  важны), скрипт Tests проверяется по тексту — принимаются основные формы записи из документации Postman.
+  Сервер для cURL — этот же сайт, API магазина описан в миссиях раздела API Testing.
+  {% elif quiz.lab == "linux" %}
+  Команда не запускается в системе: её выполняет встроенный интерпретатор на учебных файлах (показаны в задании).
+  Доступны <code>cat grep head tail wc sort uniq cut awk ls</code> и конвейеры через <code>|</code>. Засчитывается
+  любая команда с правильным выводом — и на этом файле, и на скрытом логе того же формата.
+  {% elif quiz.lab == "manual" %}
+  Ответ — свободный текст, поэтому проверка — чек-лист ревьюера: видно, какие пункты засчитаны, а какие нет и почему.
+  Стенды открываются по ссылкам в заданиях; эталон — один из возможных хороших ответов, а не единственный.
   {% else %}
   Команды и YAML не выполняются, а разбираются и проверяются по смыслу: порядок флагов и форма
   <code>--opt=value</code> / <code>--opt value</code> не важны. Для логов достаточно короткого ответа.
@@ -32,6 +48,7 @@
     <label class="rx-label" for="code-answer" id="code-label">Ответ</label>
     <textarea id="code-answer" class="code-area" spellcheck="false" autocomplete="off" rows="14" hidden></textarea>
     <input id="code-line" class="code-line" type="text" spellcheck="false" autocomplete="off" hidden>
+    <div id="code-form" class="code-form" hidden></div>
     <div class="editor-toolbar">
       <button class="btn-primary sql-check-btn" type="button" id="code-check">✓ Проверить</button>
       <button class="btn-ghost" type="button" id="code-reset">↺ Сбросить</button>

@@ -16,14 +16,20 @@
 Практикумы с заданиями — тесты без вопросов: SQL (tasks из sql_lab.py, запрос выполняется на
 учебной базе) и регулярные выражения (tasks из regex_lab.py, паттерн проверяется на наборах строк).
 Сдаётся такой практикум решёнными заданиями; вид практикума — в поле lab.
-В треке «Теория AQA» есть практикумы с кодом (code_lab.py): Python для автотестов (py_lab.py, lab="python")
-и CI/CD (ci_lab.py, lab="ci").
+Практикумы «с кодом» (code_lab.py): в треке Manual QA — Git (git_lab.py, lab="git"), Postman, Newman и cURL
+(postman_lab.py, lab="postman"), Linux-консоль (linux_lab.py, lab="linux") и ручное тестирование — баг-репорты,
+тест-дизайн и исследовательская сессия (manual_lab.py, lab="manual"); в треке «Теория AQA» — Python
+для автотестов (py_lab.py, lab="python") и CI/CD (ci_lab.py, lab="ci").
 """
 
 import re
 from dataclasses import dataclass
 
 import ci_lab
+import git_lab
+import linux_lab
+import manual_lab
+import postman_lab
 import py_lab
 import regex_lab
 from code_lab import CodeTask
@@ -600,6 +606,11 @@ QUIZZES = [
                 "Отправляет изменения на сервер без коммита"], 0,
                "Вернуть изменения — git stash pop."),
     ]),
+
+    quiz("git-lab", "tools", "Git-практикум: команды на каждый день", EASY,
+         "Ветка под баг, коммит, откат правки, stash, история файла, blame, cherry-pick — и чтение вывода "
+         "git status и git log.",
+         [], tasks=git_lab.TASKS, lab="git"),
 
     quiz("bug-reports", "docs", "Баг-репорты, severity и priority", MEDIUM,
          "Как написать баг-репорт, который починят, и как оценить его важность.", [
@@ -1184,6 +1195,11 @@ QUIZZES = [
                "запроса. -X HEAD запросит только заголовки, без тела."),
     ]),
 
+    quiz("postman-lab", "tools", "Postman-практикум: cURL, Newman и тесты", MEDIUM,
+         "Запросы через cURL (заголовки, JSON, токен), запуск коллекций в Newman с окружением, данными и "
+         "отчётом JUnit и скрипты Tests на pm.test.",
+         [], tasks=postman_lab.TASKS, lab="postman"),
+
     quiz("databases", "tools", "Базы данных: устройство и связи", MEDIUM,
          "СУБД и таблицы, связи один-к-одному, один-ко-многим и многие-ко-многим, ключи, нормализация, ограничения, "
          "типы данных, ER-диаграммы, реплики и гонки.", [
@@ -1380,6 +1396,11 @@ QUIZZES = [
                "Предупреждения не равны багам, но рост их числа часто предшествует инцидентам. Двойной платёж стоит проверить "
                "отдельно, а не предполагать."),
     ]),
+
+    quiz("linux-lab", "tools", "Linux-практикум: логи в консоли", MEDIUM,
+         "grep, tail, sort, uniq, cut и awk на настоящих логах приложения и веб-сервера: найти ошибки, "
+         "посчитать коды ответа, вытащить медленные запросы.",
+         [], tasks=linux_lab.TASKS, lab="linux"),
 
     quiz("regex", "tools", "Регулярные выражения", MEDIUM,
          "Символы и классы, квантификаторы, якоря, группы, жадность, lookahead — и где регулярки встречаются тестировщику.", [
@@ -2084,6 +2105,11 @@ QUIZZES = [
                 "Email в приветствии вместо имени"], 0,
                "Если пароль ввели с опечаткой, а подтверждение не проверилось, пользователь не сможет войти в только что созданный аккаунт."),
     ], sandbox="registration"),
+
+    quiz("manual-lab", "practice", "Практикум: баг-репорты, тест-кейсы и исследование", MEDIUM,
+         "Руками, а не выбором варианта: оформить баг-репорт по багу на стенде, составить граничные значения и "
+         "таблицу решений, за 20 минут найти баги в корзине. Проверка — чек-лист ревьюера.",
+         [], tasks=manual_lab.TASKS, lab="manual"),
 
     quiz("test-design-advanced", "design", "Тест-дизайн: таблицы, состояния, pairwise", HARD,
          "Таблицы решений, диаграммы состояний, попарное тестирование, error guessing.", [

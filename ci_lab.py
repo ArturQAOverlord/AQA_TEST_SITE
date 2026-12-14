@@ -448,6 +448,51 @@ def wf_nightly(doc: dict) -> None:
         raise WorkflowProblem("Полный регресс длинный — запусти его параллельно по числу ядер: pytest -n auto.")
 
 
+ALWAYS = ("always()", "${{always()}}", "!cancelled()", "${{!cancelled()}}")
+
+
+def wf_allure(doc: dict) -> None:
+    """Отчёт Allure с историей: результаты → история прошлого отчёта → генерация → публикация, даже на красном прогоне."""
+    job = the_job(doc)
+    idx = base_steps(job)
+    steps = job["steps"]
+    match = re.search(r"--alluredir[ =](\S+)", str(steps[idx["pytest"]]["run"]))
+    if not match:
+        raise WorkflowProblem("pytest должен сохранять результаты для Allure: --alluredir allure-results.")
+    results = match.group(1).strip("\"'").rstrip("/")
+    after = list(range(idx["pytest"] + 1, len(steps)))
+    text = lambda i: f"{steps[i].get('uses', '')} {steps[i].get('run', '')}"
+    previous = next((i for i in range(len(steps)) if i != idx["checkout"] and (
+        (uses("actions/checkout@")(steps[i]) and "gh-pages" in str(steps[i].get("with", "")))
+        or uses("actions/cache@")(steps[i]) or "download-artifact" in str(steps[i].get("uses", "")))), None)
+    if previous is None:
+        raise WorkflowProblem("Истории неоткуда взяться: забери прошлый отчёт — например, вторым actions/checkout@v4 "
+                              "с with: → ref: gh-pages и path: gh-pages.")
+    copy = next((i for i in after if "history" in str(steps[i].get("run", "")) and results in str(steps[i].get("run", ""))), None)
+    if copy is None:
+        raise WorkflowProblem(f"Перед генерацией положи историю прошлого отчёта в результаты: "
+                              f"cp -r gh-pages/history {results}/")
+    generate = next((i for i in after if "allure generate" in str(steps[i].get("run", ""))
+                     or "allure-report-action" in str(steps[i].get("uses", ""))), None)
+    if generate is None:
+        raise WorkflowProblem(f"Нет генерации отчёта: run: allure generate {results} -o allure-report --clean.")
+    if generate < copy:
+        raise WorkflowProblem("История копируется ДО генерации отчёта, иначе в отчёт она не попадёт.")
+    if "allure generate" in str(steps[generate].get("run", "")) and not any(
+            "allure" in text(i) for i in range(generate) if i not in (idx["pytest"], copy, previous)
+            and "allure-pytest" not in text(i)):
+        raise WorkflowProblem("На машине CI нет Allure CLI — поставь его перед генерацией: "
+                              "run: npm install -g allure-commandline.")
+    publish = next((i for i in after if i > generate and re.search(
+        r"actions-gh-pages|upload-artifact|upload-pages-artifact|deploy-pages", str(steps[i].get("uses", "")))), None)
+    if publish is None:
+        raise WorkflowProblem("Отчёт нужно опубликовать: peaceiris/actions-gh-pages@v4 (publish_dir: allure-report) — "
+                              "так в gh-pages окажется и история для следующего прогона.")
+    for i in after:  # упал pytest — шаг без условия пропускается, и отчёта не будет
+        if str(steps[i].get("if", "")).replace(" ", "") not in ALWAYS:
+            raise WorkflowProblem("Отчёт нужнее всего, когда тесты упали: у шагов после pytest поставь if: always().")
+
+
 def check_workflow(task: CodeTask, source: str) -> dict:
     try:
         doc = parse_yaml(source)
@@ -703,4 +748,25 @@ TASKS = (
            "Флейк — падает то там, то тут на одном и том же коммите. Баг — падает стабильно, начиная с "
            "определённого коммита. Посмотри, после какого коммита начались одинаковые падения.",
            wrong="Этот тест падал на том же коммите, на котором прогон бывал и зелёным, — похоже на флейк."),
+    workflow("wf-allure", "Отчёт Allure с историей",
+             "<p>Нужен отчёт Allure с <b>историей прогонов</b> (тренды, флейки) и на зелёных, и на красных прогонах. "
+             "Отчёт публикуется в ветку <code>gh-pages</code>; там же лежит прошлый отчёт с папкой "
+             "<code>history</code>. Допиши шаги после pytest.</p>",
+             BASE_WORKFLOW.replace("- run: pytest\n", "- run: pytest --alluredir allure-results\n")
+             + "      # TODO: забрать прошлый отчёт из gh-pages, положить history в результаты,\n"
+               "      # сгенерировать отчёт и опубликовать его в gh-pages\n",
+             BASE_WORKFLOW.replace("- run: pytest\n", "- run: pytest --alluredir allure-results\n")
+             + "      - uses: actions/checkout@v4\n        if: always()\n        continue-on-error: true\n"
+               "        with:\n          ref: gh-pages\n          path: gh-pages\n"
+               "      - run: cp -r gh-pages/history allure-results/ || true\n        if: always()\n"
+               "      - run: npm install -g allure-commandline\n        if: always()\n"
+               "      - run: allure generate allure-results -o allure-report --clean\n        if: always()\n"
+               "      - uses: peaceiris/actions-gh-pages@v4\n        if: always()\n        with:\n"
+               "          github_token: ${{ secrets.GITHUB_TOKEN }}\n          publish_branch: gh-pages\n"
+               "          publish_dir: allure-report\n",
+             "Порядок: прошлый отчёт (второй <code>actions/checkout</code> с <code>ref: gh-pages</code>) → "
+             "<code>cp -r gh-pages/history allure-results/</code> → Allure CLI → <code>allure generate</code> → "
+             "<code>peaceiris/actions-gh-pages</code>. У всех шагов после pytest — <code>if: always()</code>; "
+             "у checkout gh-pages ещё <code>continue-on-error: true</code>: при первом запуске ветки нет.",
+             wf_allure),
 )

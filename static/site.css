@@ -366,10 +366,10 @@ li.CodeMirror-hint-active { background: #2d6cdf; color: #fff; }
 .btn-primary:hover { text-decoration: none; filter: brightness(1.1); }
 .btn-primary:disabled { opacity: .6; cursor: progress; }
 
-.compare { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+/* Колонка миссии узкая: решения друг под другом; minmax(0, …) не даёт длинным строкам растянуть страницу */
+.compare { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
 .compare pre { background: #0a0d12; border: 1px solid var(--border); border-radius: 8px; padding: 12px; overflow-x: auto; font-size: 12px; }
 .compare-title { font-size: 13px; color: var(--muted); margin-top: 8px; }
-@media (max-width: 1000px) { .compare { grid-template-columns: 1fr; } }
 
 .track-next {
   border-left: 3px solid var(--accent-2);
@@ -768,3 +768,18 @@ li.CodeMirror-hint-active { background: #2d6cdf; color: #fff; }
 .review-meta { margin: 0 0 6px; font-size: 13px; }
 .review-later { width: 100%; border-collapse: collapse; }
 .review-later th, .review-later td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--border); }
+.code-output { margin: 8px 0 0; max-height: 260px; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.code-form .field { margin-bottom: 10px; }
+.code-form label { display: block; margin-bottom: 4px; color: var(--muted); font-size: 14px; }
+.code-form textarea.code-line { resize: vertical; }
+.code-form select { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--border); background: #0d1117; color: inherit; }
+.lab-checklist { list-style: none; padding: 0; margin: 8px 0; }
+.lab-checklist li { display: flex; gap: 8px; margin-bottom: 6px; }
+.lab-checklist li.ok > span:first-child { color: var(--accent); font-weight: 700; }
+.lab-checklist li.fail > span:first-child { color: var(--hard); font-weight: 700; }
+.lab-timer-row { align-items: center; margin-top: 8px; }
+.lab-timer { font-variant-numeric: tabular-nums; font-weight: 700; }
+.code-form .code-line { font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.sql-task-meta .task-step { margin-left: auto; display: flex; gap: 6px; }
+.sql-task-meta .task-step button { padding: 2px 10px; font-size: 13px; }
